@@ -13,7 +13,7 @@
 - 宿主入口：`./` 导出 `lib/index.js`，声明 `inject = ['tools', 'credentials']`。
 - Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 11 个方法。
 - 运行要求：DSH `>=0.2.0-rc.2 <0.3.0`，Node `>=20`。`lib/` 为预构建产物，安装后无需额外构建。
-- 当前仅提供 Web 客户端界面，桌面端与移动端页面未验证。
+- 运行载体：界面基于 DSH Web 客户端运行时，同时适用于 DSH 网页端与 DSH 桌面端；移动端页面未验证。
 
 ## 安装与卸载
 
@@ -26,6 +26,23 @@ dsh plugin --profile web remove dsh-yunxiao-appstack
 ```
 
 安装并重启 DSH 后，侧边栏出现「云效发布」入口。
+
+## 在 DSH 桌面端使用
+
+DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件在桌面端的使用方式如下：
+
+1. 打开 DSH 桌面端，点击侧边栏「插件」。
+2. 点击「添加插件」，在输入框中填写以下任一来源，然后点击「安装」：
+   - GitHub 仓库地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack`
+   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.1.0/dsh-yunxiao-appstack-0.1.0.tgz`
+3. 安装完成后点击「立即启用」；按界面提示刷新页面或重启桌面端。
+4. 侧边栏出现「云效发布」入口，打开后按下方「配置」填写组织 ID 与访问令牌即可使用。
+
+说明：
+
+- 桌面端插件安装在独立的 `desktop` profile 中，与命令行使用的 `web` profile 互不影响，需要在桌面端重新安装或启用。
+- 桌面端运行的 DSH 版本不满足 `engines.dsh` 范围时会拒绝安装。
+- 桌面端与网页端共用同一套宿主服务、AI 工具、状态文件和 DSH 凭据存储，数据互通。
 
 ## 配置
 
