@@ -21,9 +21,6 @@
 # 从 GitHub 安装到指定 profile
 dsh plugin --profile web add github:ZixinYZX/dsh-yunxiao-appstack
 
-# 或安装本地 checkout
-dsh plugin --profile web add D:\Project\dsh-plugin\dsh-yunxiao-appstack
-
 # 卸载
 dsh plugin --profile web remove dsh-yunxiao-appstack
 ```
