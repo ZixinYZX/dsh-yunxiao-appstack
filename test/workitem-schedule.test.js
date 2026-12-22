@@ -58,6 +58,15 @@ test('default and normalize workitems state fills defaults and validates values'
   assert.equal(normalizeWorkitemsState(undefined).jobs.finish.time, '18:00')
 })
 
+test('normalize clears a stale lastRunDate when the job never ran (lastStatus idle)', () => {
+  const st = normalizeWorkitemsState({ jobs: {
+    start: { enabled: true, time: '09:00', lastRunDate: '2026-12-22', lastStatus: 'idle' },
+    finish: { lastRunDate: '2026-12-22', lastStatus: 'ok' },
+  } })
+  assert.equal(st.jobs.start.lastRunDate, '')
+  assert.equal(st.jobs.finish.lastRunDate, '2026-12-22')
+})
+
 test('status id lookup prefers override, then per-type workflow mapping, then defaults', () => {
   const cache = { types: {
     'type-1': { resolved: { TODO: 'd1', IN_PROGRESS: 'd2' } },
