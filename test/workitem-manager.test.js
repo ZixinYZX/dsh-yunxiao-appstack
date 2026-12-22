@@ -293,3 +293,35 @@ test('run fails clearly when workitem organization or user is missing', async ()
   assert.equal(state.workitems.jobs.start.lastRunDate, '2026-12-22')
   assert.ok(!calls.includes('listProjects'))
 })
+
+test('todayWorkitems caches briefly, refetches when fresh and after a run', async () => {
+  const { api, manager, calls } = setup({ now: '2026-12-22T10:00:00.000Z' })
+  api.itemsByStatus = { all: [] }
+  await manager.todayWorkitems()
+  await manager.todayWorkitems()
+  assert.equal(calls.filter(c => c.startsWith('search:')).length, 1)
+  await manager.todayWorkitems({ fresh: true })
+  assert.equal(calls.filter(c => c.startsWith('search:')).length, 2)
+  api.workitemById.w1 = api.workitem('w1', api.TODO)
+  api.itemsByStatus = { all: [api.workitemById.w1] }
+  await manager.runJob('start', { trigger: 'manual' })
+  await manager.todayWorkitems()
+  assert.equal(calls.filter(c => c.startsWith('search:')).length, 4)
+})
+
+test('todayWorkitems queries projects concurrently', async () => {
+  const { api, manager } = setup({ now: '2026-12-22T10:00:00.000Z' })
+  api.projects = [{ id: 'p1', name: '项目一' }, { id: 'p2', name: '项目二' }, { id: 'p3', name: '项目三' }]
+  let inFlight = 0
+  let maxInFlight = 0
+  api.searchAllWorkitems = async () => {
+    inFlight++
+    maxInFlight = Math.max(maxInFlight, inFlight)
+    await new Promise(resolve => setTimeout(resolve, 10))
+    inFlight--
+    return []
+  }
+  const res = await manager.todayWorkitems()
+  assert.equal(res.ok, true)
+  assert.ok(maxInFlight >= 2)
+})
