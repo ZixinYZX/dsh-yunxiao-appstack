@@ -459,3 +459,11 @@ test('host exposes workitem service with isolated credential and guarded tools',
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
+
+test('web client registers the same remote methods as typert', () => {
+  const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const match = source.match(/const METHODS = \[([^\]]+)\]/)
+  assert.ok(match)
+  const clientMethods = match[1].split(',').map(item => item.trim().replace(/^'|'$/g, '')).filter(Boolean)
+  assert.deepEqual(clientMethods, TYPERT.invocations.map(item => item.method))
+})
