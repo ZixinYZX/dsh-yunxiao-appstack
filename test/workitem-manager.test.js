@@ -284,3 +284,12 @@ test('todayWorkitems lists all plan-start-today items across statuses and merges
   assert.ok(!byId.w5)
   assert.ok(res.items.every(item => item.projectName === '项目一'))
 })
+test('run fails clearly when workitem organization or user is missing', async () => {
+  const { manager, state, calls } = setup()
+  state.workitems.organizationId = ''
+  const run = await manager.runJob('start', { trigger: 'schedule' })
+  assert.equal(run.status, 'failed')
+  assert.match(run.error, /未配置完整/)
+  assert.equal(state.workitems.jobs.start.lastRunDate, '2026-12-22')
+  assert.ok(!calls.includes('listProjects'))
+})
