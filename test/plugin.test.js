@@ -333,7 +333,10 @@ test('host registers AI tools and RPC service, stores token in credential store 
     apply(ctx)
     try {
       assert.deepEqual(inject, ['tools', 'credentials'])
-      assert.deepEqual(registered.map(tool => tool.name), ['yunxiao_list_apps', 'yunxiao_get_runs', 'yunxiao_deploy', 'yunxiao_create_deploy_order', 'yunxiao_get_job_logs', 'yunxiao_cancel_pipeline', 'yunxiao_list_envs'])
+      assert.deepEqual(registered.map(tool => tool.name), [
+        'yunxiao_list_apps', 'yunxiao_get_runs', 'yunxiao_deploy', 'yunxiao_create_deploy_order', 'yunxiao_get_job_logs', 'yunxiao_cancel_pipeline', 'yunxiao_list_envs',
+        'yunxiao_workitems_status', 'yunxiao_workitems_today', 'yunxiao_workitems_run',
+      ])
       assert.ok(registered.every(tool => tool.output && tool.output.render && typeof tool.output.schema === 'object'))
       assert.equal(provided.key, 'yunxiaoAppstack')
       assert.equal(provided.value.typertRemote.namespace, 'yunxiaoAppstack')
@@ -368,8 +371,89 @@ test('host registers AI tools and RPC service, stores token in credential store 
       assert.equal(cleared.hasToken, false)
     } finally { dispose?.() }
     assert.equal(TYPERT.package, 'dsh-yunxiao-appstack')
-    assert.equal(TYPERT.invocations.length, 11)
+    assert.equal(TYPERT.invocations.length, 16)
     assert.ok(TYPERT.invocations.every(item => item.id === `yunxiaoAppstack/${item.method}`))
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('host exposes workitem service with isolated credential and guarded tools', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-yunxiao-wi-test-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const secrets = new Map()
+    const credentials = {
+      async resolve(ref) { return secrets.has(ref) ? { value: secrets.get(ref) } : undefined },
+      async describe(ref) { return secrets.has(ref) ? { configured: true, masked: '****' + secrets.get(ref).slice(-4), writable: true } : { configured: false, writable: true } },
+      async set(ref, value) { secrets.set(ref, value) },
+      async unset(ref) { secrets.delete(ref) },
+    }
+    const registered = []
+    let provided
+    let dispose
+    const ctx = {
+      tools: { register: tool => registered.push(tool) },
+      get: key => key === 'credentials' ? credentials : undefined,
+      provide: (key, value) => { provided = { key, value } },
+      on: (event, fn) => { if (event === 'dispose') dispose = fn },
+    }
+    apply(ctx)
+    try {
+      const svc = provided.value
+      const initial = await svc.workitemSnapshot()
+      assert.equal(initial.ok, true)
+      assert.equal(initial.configured, false)
+      assert.equal(initial.token.hasToken, false)
+      assert.equal(initial.jobs.start.time, '09:00')
+      assert.equal(initial.jobs.finish.time, '18:00')
+      assert.deepEqual(initial.runs, [])
+
+      const badTime = await svc.saveWorkitemSettings({ jobs: { start: { time: '25:00' } } })
+      assert.equal(badTime.ok, false)
+      assert.match(badTime.error, /HH:mm/)
+
+      const saved = await svc.saveWorkitemSettings({
+        organizationId: ' wi-org ', userId: ' u-1 ', token: 'wi-token-abcd',
+        jobs: { start: { enabled: true, time: '08:30' } },
+        catchUp: { mode: 'window', windowHours: 3 },
+        statusOverrides: { TODO: ' 9 ' },
+      })
+      assert.equal(saved.ok, true)
+      assert.equal(saved.configured, true)
+      assert.equal(saved.organizationId, 'wi-org')
+      assert.equal(saved.userId, 'u-1')
+      assert.equal(saved.token.hasToken, true)
+      assert.equal(saved.token.masked, '****abcd')
+      assert.equal(saved.jobs.start.enabled, true)
+      assert.equal(saved.jobs.start.time, '08:30')
+      assert.deepEqual(saved.catchUp, { mode: 'window', windowHours: 3 })
+      assert.equal(saved.statusOverrides.TODO, '9')
+      assert.ok(!JSON.stringify(saved).includes('wi-token-abcd'))
+      assert.equal(secrets.get('YUNXIAO_WORKITEM_ACCESS_TOKEN'), 'wi-token-abcd')
+      assert.equal(secrets.get('YUNXIAO_ACCESS_TOKEN'), undefined)
+      const onDisk = JSON.parse(fs.readFileSync(stateFile(), 'utf8'))
+      assert.equal(onDisk.organizationId, '')
+      assert.equal(onDisk.workitems.organizationId, 'wi-org')
+      assert.equal(onDisk.workitems.userId, 'u-1')
+      const appStatus = await svc.status()
+      assert.equal(appStatus.organizationId, '')
+
+      const runTool = registered.find(tool => tool.name === 'yunxiao_workitems_run')
+      const refused = await runTool.execute({ job: 'start' }, {})
+      assert.equal(refused.ok, false)
+      assert.match(refused.error, /confirmed=true/)
+      const statusTool = registered.find(tool => tool.name === 'yunxiao_workitems_status')
+      const statusRes = await statusTool.execute({}, {})
+      assert.equal(statusRes.ok, true)
+      assert.equal(statusRes.organizationId, 'wi-org')
+
+      const cleared = await svc.saveWorkitemSettings({ clearToken: true })
+      assert.equal(cleared.ok, true)
+      assert.equal(cleared.token.hasToken, false)
+    } finally { dispose?.() }
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
     fs.rmSync(home, { recursive: true, force: true })
