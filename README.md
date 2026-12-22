@@ -1,9 +1,9 @@
 # dsh-yunxiao-appstack
 
-云效 AppStack 发布工作台，以标准 DeepSeek Harness（DSH）组合包插件的形式提供：
+云效工作台，以标准 DeepSeek Harness（DSH）组合包插件的形式提供：
 
-- **Web 工作台**：在 DSH 侧边栏「云效发布」中勾选应用、选择环境与分支、确认发布，并跟踪流水线、部署单和构建日志。
-- **AI 工具**：向模型注册 7 个 `yunxiao_*` 工具，复用同一套宿主服务做只读查询，并在用户明确确认后触发发布、补建部署单或取消流水线。
+- **Web 工作台**：在 DSH 侧边栏「云效发布」中提供「应用发布 | 任务流转」两个页签。应用发布：勾选应用、选择环境与分支、确认发布，并跟踪流水线、部署单和构建日志；任务流转：按可配置时间自动流转当天工作项、查看今日任务列表与运行记录。
+- **AI 工具**：向模型注册 10 个 `yunxiao_*` 工具，复用同一套宿主服务做只读查询，并在用户明确确认后触发发布、补建部署单、取消流水线或执行工作项流转。
 - **宿主服务**：注册 Cordis 服务 `ctx.yunxiaoAppstack`，附带 Typert manifest，供 Web 客户端通过远程方法调用。
 
 ## 插件形态与要求
@@ -11,7 +11,7 @@
 - 组合包：`package.json` 声明 `dsh.bundle.patch = ./cordis.patch.yml`，安装时向宿主插入 `dsh-yunxiao-appstack` 插件行。
 - Web 客户端贡献：声明 `dsh.client.platform = web`，导出 `./client`（`lib/client.js`）挂载侧边栏入口与主面板 `dsh-yunxiao-appstack-workbench`。
 - 宿主入口：`./` 导出 `lib/index.js`，声明 `inject = ['tools', 'credentials']`。
-- Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 11 个方法。
+- Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 16 个方法。
 - 运行要求：DSH `>=0.2.0-rc.2 <0.3.0`，Node `>=20`。`lib/` 为预构建产物，安装后无需额外构建。
 - 运行载体：界面基于 DSH Web 客户端运行时，同时适用于 DSH 网页端与 DSH 桌面端；移动端页面未验证。
 
@@ -53,6 +53,12 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 - 组织 ID 保存到状态文件，插件不内置任何组织 ID、令牌或应用名。
 - 令牌有误时返回 401 错误，界面提供重试入口；接口报错信息中的令牌会被替换为 `***`。
 
+任务流转使用**独立的一套配置**：在「任务流转」页签点「设置」，填写工作项所属组织的**组织 ID**、**用户 ID** 和**访问令牌**。
+
+- 令牌写入 DSH 凭据服务（凭据名 `YUNXIAO_WORKITEM_ACCESS_TOKEN`），与「应用发布」的 `YUNXIAO_ACCESS_TOKEN` 互不影响，不写入状态文件，也不会通过接口回传给页面或 AI。
+- 组织 ID、用户 ID、补跑策略、状态 ID 覆盖和运行记录保存在状态文件的 `workitems` 字段。
+- 状态 ID 按项目工作流动态解析（`ListWorkitemTypes` + `GetWorkitemWorkflow`）；解析不到时回退默认值 `100005 / 100010 / 100014`，也可在设置里手动覆盖。
+
 ## 工作台功能
 
 ### 应用选择与发布
@@ -91,6 +97,20 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 - 已结束（流水线终态且部署单终态或不存在）的运行可移除记录。
 - 最多保留最近 50 条运行记录。
 
+### 任务流转
+
+工作台顶部页签「任务流转」（与「应用发布」并列，侧边栏入口不变）。
+
+- **两个自动任务**：各自独立开关、各自 `HH:mm` 执行时间（默认 `09:00` / `18:00`，固定按北京时间计算）。
+  - 「待处理 → 处理中」：遍历组织全部项目，把负责人为配置的用户、计划开始时间为今天、状态为「待处理」的工作项改为「处理中」，并 GET 回查终态。
+  - 「处理中 → 已完成 + 登记工时」：对同样口径下状态为「处理中」的工作项登记实际工时（`actualTime` = 预计工时、`gmtStart` = 今天 09:00:00、`gmtEnd` = 当前时间、`workType` = 后端；当天已有相同时长记录时跳过重复登记），再改为「已完成」并回查终态。预计工时缺失或无效的项记失败，不写工时不改状态。
+- **补跑策略**：`不补跑`（只到点后 2 分钟宽限内触发）/ `当天补跑`（默认，当天内补跑一次）/ `限时补跑`（计划时间后 N 小时内，N 可配 0.5–24 小时）。多个错过的任务按计划时间先后补跑；当天执行过（含部分失败、中断）不再自动重跑。
+- **节假日**：仅跳过中国法定节假日（timor.cn → timor.tech，接口全失败按非节假日继续）；普通周末、调休上班日照常处理；手动「立即执行」不做节假日判断。
+- **今日任务列表**：口径为负责人 = 配置的 userId、计划开始时间 = 今天，跨全部项目、全部状态；显示项目、任务、当前状态、计划开始时间、预计工时与今日流转结果；顶部计数可筛选（全部 / 待处理 / 处理中 / 已完成 / 异常）；打开页签或点「刷新」实时拉取，不轮询。
+- **运行记录**：展示每次执行（定时 / 补跑 / 手动）的结果、成功 / 失败 / 校验失败计数、跳过原因和逐项明细。
+- **立即执行**：「自动任务」每行提供「立即执行」，需在确认框中确认；手动执行不改变下次自动执行时间。
+- **设置**：组织 ID、用户 ID、工作项访问令牌（掩码回显 / 清除）、补跑策略、状态 ID 覆盖、重新解析状态 ID。
+
 ## AI 工具
 
 所有工具返回结构化 JSON，错误以 `{ ok: false, error }` 返回，不向对话层抛出异常。
@@ -104,6 +124,9 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 | `yunxiao_create_deploy_order` | 对未自动建单的运行（`deployAttempt` 为 `failed` / `skipped`）手动补建部署单；必须显式传 `confirmed=true` |
 | `yunxiao_get_job_logs` | 只读；传 `runId` + `jobId` 即时拉取任务日志，仅传 `runId` 返回该运行已保存的任务与日志 |
 | `yunxiao_cancel_pipeline` | 取消未结束的流水线；必须显式传 `confirmed=true` |
+| `yunxiao_workitems_status` | 只读；读取任务流转配置状态、两个自动任务的开关 / 时间 / 下次执行时间，以及最近 10 条运行记录（不返回令牌） |
+| `yunxiao_workitems_today` | 只读；实时列出今天的工作项（负责人为配置的 userId、计划开始时间为今天，跨全部项目）及今日流转结果 |
+| `yunxiao_workitems_run` | 立即执行一次工作项流转（`job: start / finish`）；写操作，会修改云效工作项状态并登记工时，必须显式传 `confirmed=true` |
 
 ## 宿主服务（`ctx.yunxiaoAppstack`）
 
@@ -120,6 +143,11 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 | `cancelRun` | 取消运行中的流水线（写操作） |
 | `removeRun` | 移除已结束的运行记录 |
 | `retryDeployOrder` | 对未自动建单的运行手动补建部署单（写操作） |
+| `workitemSnapshot` | 读取任务流转配置状态、两个自动任务（开关、时间、下次执行时间、最近状态）、补跑策略、状态解析摘要和运行记录快照 |
+| `saveWorkitemSettings` | 保存任务流转设置（组织 ID、用户 ID、令牌、开关、时间、补跑策略、状态覆盖），令牌写入 DSH 凭据存储 |
+| `previewTodayWorkitems` | 实时拉取今日任务列表及今日流转结果 |
+| `runWorkitemJob` | 立即执行一次任务流转（`start` / `finish`，写操作） |
+| `resolveWorkitemStatuses` | 强制重新解析各项目工作流的 TODO / IN_PROGRESS / DONE 状态 ID |
 
 ## 数据与存储
 
@@ -129,6 +157,13 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 - `apps` / `appsFetchedAt`：应用列表缓存与刷新时间；缓存永不过期，仅在工作台刷新、`syncNow` 或 `yunxiao_list_apps(refresh=true)` 时回源替换。
 - `favorites`：各应用成功启动次数与最近时间。
 - `runs`：最近 50 条运行记录，含阶段任务、部署单状态、自动建单/取消尝试状态和已保存日志（单条日志最多 120000 字符）。
+- `workitems`：任务流转独立配置与数据：
+  - `organizationId` / `userId`：工作项所属组织与用户，独立于 AppStack 的 `organizationId`。
+  - `jobs.start` / `jobs.finish`：各自的 `enabled`、`time`（`HH:mm`）、`lastRunDate`、`lastStatus`。
+  - `catchUp`：`{ mode: off | sameDay | window, windowHours }`。
+  - `statusOverrides`：`TODO` / `IN_PROGRESS` / `DONE` 手动状态 ID 覆盖（可空）。
+  - `statusCache`：按项目 + 工作项类型缓存的工作流状态映射（24 小时有效，可强制刷新）。
+  - `runs`：最近 30 条任务流转运行记录，含触发方式（定时 / 补跑 / 手动）、计数、逐项结果与失败原因。
 
 ## 安全边界
 
@@ -137,22 +172,28 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 - 自动创建部署单、自动取消流水线、自动拉取失败日志跟随发布确认执行，不额外要求交互。
 - 写操作不因超时重试：创建部署单前先持久化 `creating`，响应不明确时保留失败状态等待人工核对；取消同一运行只自动尝试一次。
 - 云效接口请求超时 60 秒，统一经过 `openapi-rdc.aliyuncs.com` 并携带 `x-yunxiao-token` 请求头。
+- 任务流转使用独立凭据 `YUNXIAO_WORKITEM_ACCESS_TOKEN` 与独立的组织 ID / 用户 ID，与 AppStack 发布配置互不影响；令牌只写 DSH 凭据存储，错误信息里的令牌替换为 `***`。
+- 计划任务在任何云效写操作前先持久化 `lastRunDate` 与 `running` 状态；进程重启发现 `running` 只标记 `interrupted`，当天不自动重跑；手动执行不修改 `lastRunDate`，AI 工具执行必须传 `confirmed=true`。
+- 工时登记前先查当天记录判重；「预计工时」缺失或无效时该项记失败，不写工时不改状态；改状态后 GET 回查终态。
 
 ## 验证
 
-- `npm test`：19 个 Node 内置测试，覆盖发布计划（含按部署环境 `ENV_NAME` 匹配流程与动态环境）、部署单参数、部署提示 / 构建失败识别、环境列表分页、分页与错误脱敏、接口作用域、批量启动部分失败、部署状态机幂等与取消、手动补建部署单（幂等与失败路径）、日志一次采集、宿主工具与凭据注册。
+- `npm test`：48 个 Node 内置测试，覆盖发布计划（含按部署环境 `ENV_NAME` 匹配流程与动态环境）、部署单参数、部署提示 / 构建失败识别、环境列表分页、分页与错误脱敏、接口作用域、批量启动部分失败、部署状态机幂等与取消、手动补建部署单（幂等与失败路径）、日志一次采集、宿主工具与凭据注册；以及任务流转的 Projex 接口、状态 / 字段 / 工时 / 节假日规则、调度与补跑规则、执行器幂等与失败隔离、今日任务合并、宿主隔离凭据与工具确认、客户端与 Typert 方法同步。
 - 已在隔离 DSH profile 验证：插件加载、侧边栏入口、原生页面渲染、无令牌时自动打开设置弹窗、经 DSH 凭据服务保存与掩码回显、保存后刷新、无效令牌返回 401 的界面错误与重试入口。
 - 已使用真实有效令牌完成外部写操作验收：发布、创建部署单、取消流水线。
+- 任务流转待使用目标组织的组织 ID / 用户 ID / 令牌完成界面验收：设置与掩码回显、状态 ID 动态解析、今日任务列表、到点自动执行、补跑与手动执行、运行记录。
 
 ## 文件结构
 
 - `lib/index.js`：DSH Cordis 插件入口，注册 AI 工具、`yunxiaoAppstack` 服务、Typert 远程声明、状态持久化与凭据接入。
 - `lib/core.js`：无 DSH 依赖的云效 OpenAPI 客户端与纯规则（发布计划、部署单规格、状态判断、错误描述）。
 - `lib/manager.js`：运行状态机、轮询、幂等部署单创建、一次性自动取消与失败日志采集。
+- `lib/workitems.js`：无 DSH 依赖的 Projex OpenAPI 客户端与任务流转纯规则（状态解析、字段/工时/节假日、时间与补跑、state 归一化）。
+- `lib/workitem-manager.js`：任务流转执行器、状态缓存解析、30 秒巡检调度与今日任务合并。
 - `lib/typert.host.js`：Typert manifest，声明宿主服务与平台方法。
-- `lib/client.js`：Web 客户端贡献，原生 React 工作台与交互。
+- `lib/client.js`：Web 客户端贡献，原生 React 工作台与交互（应用发布 / 任务流转）。
 - `cordis.patch.yml`：组合包 patch，安装时插入宿主插件行。
-- `test/plugin.test.js`：无网络的回归测试。
+- `test/plugin.test.js`、`test/workitems.test.js`、`test/workitem-schedule.test.js`、`test/workitem-manager.test.js`：无网络的回归测试。
 
 ## 开发与测试
 
