@@ -1,0 +1,25 @@
+{
+  "name": "dsh-yunxiao-appstack",
+  "version": "0.1.0",
+  "description": "云效 AppStack 发布工作台：在 DeepSeek Harness 中批量触发应用发布、跟踪流水线、自动创建部署单、拉取日志，并为 AI 提供同一套工具。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": { "default": "./lib/index.js" },
+    "./client": { "default": "./lib/client.js" },
+    "./typert": { "default": "./lib/typert.host.js" },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web" }
+  },
+  "files": ["lib", "cordis.patch.yml", "README.md"],
+  "keywords": ["deepseek", "dsh", "dsh-plugin", "yunxiao", "appstack"],
+  "license": "MIT",
+  "dependencies": { "zod": "^4.4.3" },
+  "peerDependencies": { "@deepseek-ai/cordis": "~4.0.4", "react": "^18.2.0" },
+  "peerDependenciesMeta": { "@deepseek-ai/cordis": { "optional": true }, "react": { "optional": true } },
+  "engines": { "dsh": ">=0.2.0-rc.2 <0.3.0", "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}
