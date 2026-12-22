@@ -175,3 +175,112 @@ test('concurrent run is rejected and recoverInterrupted marks running records in
   assert.match(state.workitems.runs[0].error, /中断/)
   assert.equal(state.workitems.jobs.start.lastStatus, 'interrupted')
 })
+
+test('tick runs enabled jobs on time once, and ignores disabled jobs', async () => {
+  const { manager, calls, state } = setup({ now: '2026-12-22T01:00:30.000Z' }) // 北京时间 09:00:30
+  state.workitems.jobs.finish.enabled = false
+  await manager.tick()
+  assert.equal(state.workitems.runs.length, 1)
+  assert.equal(state.workitems.runs[0].job, 'start')
+  assert.equal(state.workitems.runs[0].trigger, 'schedule')
+  assert.equal(state.workitems.runs[0].status, 'ok')
+  assert.equal(state.workitems.jobs.start.lastRunDate, '2026-12-22')
+  const searchCount = calls.filter(c => c.startsWith('search:')).length
+  await manager.tick()
+  assert.equal(state.workitems.runs.length, 1)
+  assert.equal(calls.filter(c => c.startsWith('search:')).length, searchCount)
+
+  const late = setup({ now: '2026-12-22T10:00:30.000Z' }) // 18:00:30
+  late.state.workitems.jobs.start.enabled = false
+  await late.manager.tick()
+  assert.equal(late.calls.some(c => c.startsWith('search:')), true)
+  assert.equal(late.state.workitems.runs[0].job, 'finish')
+})
+
+test('tick catch-up runs missed jobs in scheduled order with catch-up trigger', async () => {
+  const { manager, calls, state } = setup({ now: '2026-12-22T11:00:00.000Z' }) // 北京时间 19:00，两个都错过
+  await manager.tick()
+  assert.equal(state.workitems.runs.length, 2)
+  assert.equal(state.workitems.runs[0].job, 'finish')
+  assert.equal(state.workitems.runs[1].job, 'start')
+  assert.equal(state.workitems.runs[0].trigger, 'catch-up')
+  assert.equal(state.workitems.runs[1].trigger, 'catch-up')
+  const startSearch = calls.findIndex(c => c === 'search:p1:100005')
+  const finishSearch = calls.findIndex(c => c === 'search:p1:st-inprog')
+  assert.ok(startSearch >= 0 && finishSearch > startSearch)
+})
+
+test('tick marks missed jobs skipped when catch-up is off', async () => {
+  const { manager, calls, state } = setup({ now: '2026-12-22T01:05:00.000Z' }) // 09:05
+  state.workitems.jobs.finish.enabled = false
+  state.workitems.catchUp = { mode: 'off', windowHours: 2 }
+  await manager.tick()
+  assert.equal(state.workitems.runs.length, 1)
+  assert.equal(state.workitems.runs[0].status, 'skipped')
+  assert.match(state.workitems.runs[0].note, /错过/)
+  assert.equal(state.workitems.jobs.start.lastRunDate, '2026-12-22')
+  assert.equal(state.workitems.jobs.start.lastStatus, 'skipped')
+  assert.equal(calls.length, 0)
+  await manager.tick()
+  assert.equal(state.workitems.runs.length, 1)
+})
+
+test('nextRunAt returns null for disabled jobs and next occurrence for enabled', async () => {
+  const { manager, state } = setup({ now: '2026-12-22T00:00:00.000Z' }) // 08:00
+  state.workitems.jobs.finish.enabled = false
+  assert.equal(manager.nextRunAt('finish'), null)
+  assert.equal(manager.nextRunAt('start'), '2026-12-22T01:00:00.000Z')
+  manager.now = () => new Date('2026-12-22T01:00:00.000Z')
+  assert.equal(manager.nextRunAt('start'), '2026-12-23T01:00:00.000Z')
+})
+
+test('start arms interval, kick recovers interrupted runs and stop clears timer', async () => {
+  const { manager, state } = setup({ now: '2026-12-22T11:00:00.000Z' })
+  const cleared = []
+  state.workitems.jobs.start.enabled = false
+  state.workitems.jobs.finish.enabled = false
+  state.workitems.runs = [{ id: 'r1', job: 'start', date: '2026-12-22', status: 'running', items: [], counts: {} }]
+  manager.setIntervalImpl = () => 42
+  manager.clearIntervalImpl = id => cleared.push(id)
+  manager.start()
+  assert.equal(manager.timer, 42)
+  await manager.kick()
+  assert.equal(state.workitems.runs[0].status, 'interrupted')
+  manager.stop()
+  assert.deepEqual(cleared, [42])
+  assert.equal(manager.timer, null)
+})
+
+test('todayWorkitems lists all plan-start-today items across statuses and merges today flow results', async () => {
+  const { api, manager, state } = setup({ now: '2026-12-22T10:00:00.000Z' })
+  api.workitemById.w1 = api.workitem('w1', api.IN_PROGRESS)
+  api.workitemById.w2 = api.workitem('w2', api.DONE)
+  api.workitemById.w3 = api.workitem('w3', api.IN_PROGRESS)
+  api.workitemById.w4 = api.workitem('w4', api.TODO)
+  api.workitemById.w5 = api.workitem('w5', api.TODO, '2026-12-21 00:00:00')
+  api.itemsByStatus = { all: [api.workitemById.w1, api.workitemById.w2, api.workitemById.w3, api.workitemById.w4, api.workitemById.w5] }
+  state.workitems.runs = [
+    { id: 'r2', job: 'finish', date: '2026-12-22', status: 'partial', items: [
+      { workitemId: 'w2', result: 'ok', actualTime: 4 },
+      { workitemId: 'w3', result: 'failed', error: 'boom' },
+    ] },
+    { id: 'r1', job: 'start', date: '2026-12-22', status: 'ok', items: [{ workitemId: 'w1', result: 'ok' }] },
+    { id: 'r0', job: 'finish', date: '2026-12-21', status: 'ok', items: [{ workitemId: 'w4', result: 'ok', actualTime: 2 }] },
+  ]
+  const res = await manager.todayWorkitems()
+  assert.equal(res.ok, true)
+  assert.equal(res.date, '2026-12-22')
+  assert.equal(res.items.length, 4)
+  assert.deepEqual(res.counts, { total: 4, todo: 1, inProgress: 2, done: 1, other: 0, abnormal: 1 })
+  const byId = Object.fromEntries(res.items.map(item => [item.workitemId, item]))
+  assert.equal(byId.w1.flow.label, '已转处理中')
+  assert.equal(byId.w2.flow.label, '已完成 · 登记 4h')
+  assert.equal(byId.w2.flow.tone, 'green')
+  assert.equal(byId.w3.flow.label, '完成失败：boom')
+  assert.equal(byId.w3.flow.abnormal, true)
+  assert.equal(byId.w4.flow.label, '待流转')
+  assert.equal(byId.w1.planStart, '2026-12-22 00:00:00')
+  assert.equal(byId.w1.expectedHours, 4)
+  assert.ok(!byId.w5)
+  assert.ok(res.items.every(item => item.projectName === '项目一'))
+})
