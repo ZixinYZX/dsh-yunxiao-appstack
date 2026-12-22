@@ -453,6 +453,11 @@ test('host exposes workitem service with isolated credential and guarded tools',
       const cleared = await svc.saveWorkitemSettings({ clearToken: true })
       assert.equal(cleared.ok, true)
       assert.equal(cleared.token.hasToken, false)
+
+      const eligible = await svc.saveWorkitemSettings({ jobs: { finish: { enabled: true, time: '00:00' } } })
+      assert.equal(eligible.ok, true)
+      assert.equal(eligible.jobs.finish.enabled, true)
+      assert.equal(eligible.jobs.finish.lastRunDate, '')
     } finally { dispose?.() }
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
