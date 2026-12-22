@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createProjexApi } from '../lib/workitems.js'
+import {
+  canonicalStatusKey, resolveStatusMapFromWorkflow, planStartDate, expectedHours,
+  hasEffortToday, buildEffortPayload, getHolidayInfo, shanghaiParts,
+} from '../lib/workitems.js'
 
 const response = (status, body) => ({
   ok: status >= 200 && status < 300, status, statusText: String(status),
@@ -81,4 +85,78 @@ test('projex api rejects missing config and redacts token on errors', async () =
   await assert.rejects(() => createProjexApi({ organizationId: 'org', token: '', fetchImpl: async () => response(200, []) }).listProjects(), /尚未配置工作项访问令牌/)
   const api = createProjexApi({ organizationId: 'org', token: 'secret-token-123', fetchImpl: async () => response(401, { message: 'bad secret-token-123' }) })
   await assert.rejects(() => api.listProjects(), error => error.status === 401 && !error.message.includes('secret-token-123') && error.message.includes('***') && /认证失败/.test(error.message))
+})
+
+test('shanghaiParts converts UTC instants to Asia/Shanghai date, time and minutes', () => {
+  assert.deepEqual(shanghaiParts(new Date('2026-12-22T01:00:00.000Z')), { dateStr: '2026-12-22', timeStr: '09:00:00', minutes: 540 })
+  assert.equal(shanghaiParts(new Date('2026-12-21T16:00:00.000Z')).dateStr, '2026-12-22')
+  assert.equal(shanghaiParts(new Date('2026-12-21T15:59:00.000Z')).dateStr, '2026-12-21')
+})
+
+test('canonicalStatusKey matches nameEn and Chinese names', () => {
+  assert.equal(canonicalStatusKey({ nameEn: 'TODO', name: '待处理', displayName: '待处理', id: '100005' }), 'TODO')
+  assert.equal(canonicalStatusKey({ name: '处理中', nameEn: 'in_progress', displayName: '处理中', id: 'x' }), 'IN_PROGRESS')
+  assert.equal(canonicalStatusKey({ name: '已完成' }), 'DONE')
+  assert.equal(canonicalStatusKey({ name: '发布中', nameEn: 'PUBLISHING' }), null)
+  assert.equal(canonicalStatusKey(null), null)
+})
+
+test('resolveStatusMapFromWorkflow maps workflow statuses to canonical ids', () => {
+  const wf = { id: 'wf1', name: '默认', statuses: [
+    { id: '100005', name: '待处理', nameEn: 'TODO', displayName: '待处理' },
+    { id: 'st-inprog', name: '处理中', nameEn: 'IN_PROGRESS', displayName: '处理中' },
+    { id: '100014', name: '已完成', nameEn: 'DONE', displayName: '已完成' },
+    { id: 'x', name: '待联调', nameEn: 'PENDING', displayName: '待联调' },
+  ] }
+  assert.deepEqual(resolveStatusMapFromWorkflow(wf), { TODO: '100005', IN_PROGRESS: 'st-inprog', DONE: '100014' })
+  assert.deepEqual(resolveStatusMapFromWorkflow(null), {})
+})
+
+test('planStartDate and expectedHours read custom fields and reject bad values', () => {
+  const item = { customFieldValues: [
+    { fieldName: '计划开始时间', values: [{ displayValue: '2026-12-22 09:00:00' }] },
+    { fieldName: '预计工时', values: [{ displayValue: '4' }] },
+  ] }
+  assert.equal(planStartDate(item), '2026-12-22')
+  assert.equal(expectedHours(item), 4)
+  assert.equal(planStartDate({ customFieldValues: [] }), '')
+  assert.equal(planStartDate({ customFieldValues: [{ fieldName: '计划开始时间', values: [{ displayValue: '坏数据' }] }] }), '')
+  assert.equal(expectedHours({ customFieldValues: [{ fieldName: '预计工时', values: [{ displayValue: '' }] }] }), null)
+  assert.equal(expectedHours({ customFieldValues: [{ fieldName: '预计工时', values: [{ displayValue: '0' }] }] }), null)
+  assert.equal(expectedHours({ customFieldValues: [] }), null)
+})
+
+test('hasEffortToday matches today gmtCreate and equal hours only', () => {
+  const records = [
+    { gmtCreate: '2026-12-22 10:00:00', actualTime: '4' },
+    { gmtCreate: '2026-12-21 18:00:00', actualTime: 4 },
+    { gmtCreate: '2026-12-22 11:00:00', actualTime: 2 },
+  ]
+  assert.equal(hasEffortToday(records, '2026-12-22', 4), true)
+  assert.equal(hasEffortToday(records, '2026-12-22', 2), true)
+  assert.equal(hasEffortToday(records, '2026-12-22', 3), false)
+  assert.equal(hasEffortToday(records, '2026-12-23', 4), false)
+})
+
+test('buildEffortPayload builds today 09:00 to now payload in Shanghai time', () => {
+  const item = { customFieldValues: [{ fieldName: '预计工时', values: [{ displayValue: '7.5' }] }] }
+  const now = new Date('2026-12-22T10:30:00.000Z') // 北京时间 18:30
+  assert.deepEqual(buildEffortPayload(item, now), { actualTime: 7.5, gmtStart: '2026-12-22 09:00:00', gmtEnd: '2026-12-22 18:30:00', workType: '后端' })
+  assert.throws(() => buildEffortPayload({ customFieldValues: [] }, now), /预计工时/)
+})
+
+test('holiday helper falls back to second url, treats weekend as non-holiday and all failures as non-holiday', async () => {
+  const calls = []
+  const fetchImpl = async url => {
+    calls.push(String(url))
+    if (String(url).includes('www.timor.cn/')) throw new Error('blocked')
+    if (String(url).includes('2026-10-01')) return response(200, { code: 0, holiday: { holiday: true, name: '国庆节' } })
+    return response(200, { code: 0, type: { type: 1, name: '周末' }, holiday: { holiday: false } })
+  }
+  assert.deepEqual(await getHolidayInfo('2026-10-01', { fetchImpl }), { isHoliday: true, name: '国庆节', checked: true })
+  assert.equal(calls[0], 'https://www.timor.cn/api/holiday/info/2026-10-01')
+  assert.equal(calls[1], 'https://timor.tech/api/holiday/info/2026-10-01')
+  assert.deepEqual(await getHolidayInfo('2026-12-26', { fetchImpl }), { isHoliday: false, name: '周末', checked: true })
+  assert.deepEqual(await getHolidayInfo('2026-12-22', { fetchImpl: async () => response(200, { code: 0, type: { type: 2, name: '节日' }, holiday: {} }) }), { isHoliday: true, name: '节日', checked: true })
+  assert.deepEqual(await getHolidayInfo('2026-12-22', { fetchImpl: async () => { throw new Error('down') } }), { isHoliday: false, name: '', checked: false })
 })
