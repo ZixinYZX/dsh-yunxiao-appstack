@@ -1,6 +1,6 @@
 {
   "name": "dsh-yunxiao-appstack",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "云效工作台：AppStack 发布（批量触发、跟踪流水线、自动创建部署单、拉取日志）+ 工作项自动流转（按计划时间改状态、登记工时、今日任务列表与运行记录）。",
   "type": "module",
   "main": "lib/index.js",

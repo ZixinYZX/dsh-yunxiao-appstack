@@ -34,7 +34,7 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 1. 打开 DSH 桌面端，点击侧边栏「插件」。
 2. 点击「添加插件」，在输入框中填写以下任一来源，然后点击「安装」：
    - GitHub 仓库地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack`
-   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.1.0/dsh-yunxiao-appstack-0.1.0.tgz`
+   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.3.0/dsh-yunxiao-appstack-0.3.0.tgz`
 3. 安装完成后点击「立即启用」；按界面提示刷新页面或重启桌面端。
 4. 侧边栏出现「云效发布」入口，打开后按下方「配置」填写组织 ID 与访问令牌即可使用。
 
