@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   parseHhmm, formatHhmm, nextRunAt, hasSchedulePassedToday, shouldRunScheduled,
   defaultWorkitemsState, normalizeWorkitemsState, statusIdsForKey, targetStatusIdFor,
-} from '../lib/workitems.js'
+} from '../src/workitems.ts'
 
 test('time helpers validate HH:mm and compute next run in Shanghai', () => {
   assert.equal(parseHhmm('09:00'), 540)
@@ -18,7 +18,7 @@ test('time helpers validate HH:mm and compute next run in Shanghai', () => {
 })
 
 test('shouldRunScheduled implements on-time grace, catch-up modes and missed', () => {
-  const at = iso => new Date(iso)
+  const at = (iso: string) => new Date(iso)
   const base = { time: '09:00', lastRunDate: '', catchUp: { mode: 'sameDay', windowHours: 2 } }
   assert.equal(shouldRunScheduled({ ...base, now: at('2026-12-22T00:59:00.000Z') }), null)
   assert.equal(shouldRunScheduled({ ...base, now: at('2026-12-22T01:01:00.000Z') }), 'on-time')

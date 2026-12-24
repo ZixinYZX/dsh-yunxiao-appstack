@@ -1,20 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { WorkitemManager } from '../lib/workitem-manager.js'
-import { defaultWorkitemsState } from '../lib/workitems.js'
+import { WorkitemManager } from '../src/workitem-manager.ts'
+import { defaultWorkitemsState } from '../src/workitems.ts'
+import type { TimerLike } from '../src/types.ts'
 
-const holidayResponse = body => ({ ok: true, status: 200, text: async () => JSON.stringify(body) })
-const noHoliday = async () => holidayResponse({ code: 0, type: { type: 0, name: '' }, holiday: { holiday: false, name: '' } })
+const holidayResponse = (body: any): any => ({ ok: true, status: 200, text: async () => JSON.stringify(body) })
+const noHoliday: any = async () => holidayResponse({ code: 0, type: { type: 0, name: '' }, holiday: { holiday: false, name: '' } })
 
-function setup({ now = '2026-12-22T10:00:00.000Z' } = {}) {
-  const state = {
+function setup({ now = '2026-12-22T10:00:00.000Z' }: { now?: string } = {}) {
+  const state: any = {
     version: 1, organizationId: 'app-org', apps: [], appsFetchedAt: 0, favorites: {}, runs: [],
     workitems: defaultWorkitemsState({ organizationId: 'wi-org', userId: 'u-1' }),
   }
   state.workitems.jobs.start.enabled = true
   state.workitems.jobs.finish.enabled = true
-  const calls = []
-  const workitem = (id, status, planStart = '2026-12-22 00:00:00', hours = '4') => ({
+  const calls: any[] = []
+  const workitem = (id: string, status: any, planStart = '2026-12-22 00:00:00', hours = '4') => ({
     id, serialNumber: `S-${id}`, subject: `任务${id}`, gmtCreate: '2026-12-20T00:00:00.000Z',
     status, workitemType: { id: 'type-1', name: '任务' }, space: { id: 'p1', name: '项目一' },
     customFieldValues: [
@@ -25,28 +26,28 @@ function setup({ now = '2026-12-22T10:00:00.000Z' } = {}) {
   const TODO = { id: '100005', name: '待处理', nameEn: 'TODO', displayName: '待处理' }
   const IN_PROGRESS = { id: 'st-inprog', name: '处理中', nameEn: 'IN_PROGRESS', displayName: '处理中' }
   const DONE = { id: '100014', name: '已完成', nameEn: 'DONE', displayName: '已完成' }
-  const api = {
+  const api: any = {
     calls, TODO, IN_PROGRESS, DONE, workitem,
     projects: [{ id: 'p1', name: '项目一' }],
     itemsByStatus: {}, workitemById: {}, effort: {},
     failUpdate: new Set(), failEffort: new Set(), staleGet: new Set(),
     async listProjects() { calls.push('listProjects'); return this.projects },
-    async listWorkitemTypes(projectId) { calls.push(`types:${projectId}`); return [{ id: 'type-1', name: '任务' }] },
-    async getWorkitemWorkflow(projectId, typeId) {
+    async listWorkitemTypes(projectId: string) { calls.push(`types:${projectId}`); return [{ id: 'type-1', name: '任务' }] },
+    async getWorkitemWorkflow(projectId: string, typeId: string) {
       calls.push(`workflow:${projectId}:${typeId}`)
       return { id: 'wf1', name: '默认', statuses: [TODO, IN_PROGRESS, DONE] }
     },
-    async searchAllWorkitems(projectId, { statusIds = [] } = {}) {
+    async searchAllWorkitems(projectId: string, { statusIds = [] }: any = {}) {
       calls.push(`search:${projectId}:${statusIds.join(',')}`)
-      return statusIds.length ? statusIds.flatMap(id => this.itemsByStatus[id] || []) : Object.values(this.itemsByStatus).flat()
+      return statusIds.length ? statusIds.flatMap((id: string) => this.itemsByStatus[id] || []) : Object.values(this.itemsByStatus).flat()
     },
-    async getWorkitem(id) {
+    async getWorkitem(id: string) {
       calls.push(`get:${id}`)
       const item = this.workitemById[id]
       if (this.staleGet.has(id)) return { ...item, status: { ...this.TODO, id: '100005', nameEn: 'TODO', name: '待处理' } }
       return item
     },
-    async updateStatus(id, statusId) {
+    async updateStatus(id: string, statusId: string) {
       calls.push(`update:${id}:${statusId}`)
       if (this.failUpdate.has(id)) throw new Error('update denied')
       const item = this.workitemById[id]
@@ -54,16 +55,16 @@ function setup({ now = '2026-12-22T10:00:00.000Z' } = {}) {
       item.status = { ...target }
       return {}
     },
-    async listEffortRecords(id) { calls.push(`efforts:${id}`); return this.effort[id] || [] },
-    async createEffortRecord(id, payload) {
+    async listEffortRecords(id: string) { calls.push(`efforts:${id}`); return this.effort[id] || [] },
+    async createEffortRecord(id: string, payload: any) {
       calls.push(`effort:${id}:${payload.actualTime}:${payload.gmtStart}:${payload.gmtEnd}:${payload.workType}`)
       if (this.failEffort.has(id)) throw new Error('effort denied')
       ;(this.effort[id] ||= []).push({ gmtCreate: '2026-12-22 18:00:00', actualTime: payload.actualTime })
       return {}
     },
   }
-  const saved = []
-  const manager = new WorkitemManager({ api, state, save: s => saved.push(s), now: () => new Date(now), fetchImpl: noHoliday })
+  const saved: any[] = []
+  const manager = new WorkitemManager({ api, state, save: (s: any) => saved.push(s), now: () => new Date(now), fetchImpl: noHoliday })
   return { api, state, manager, calls, saved }
 }
 
@@ -91,7 +92,7 @@ test('start job resolves workflow status id, moves only today plan-start TODO it
 
 test('scheduled run sets lastRunDate and skips holidays; manual run ignores holidays', async () => {
   const { api, manager, calls, state } = setup()
-  const holidayFetch = async () => holidayResponse({ code: 0, holiday: { holiday: true, name: '测试节' } })
+  const holidayFetch: any = async () => holidayResponse({ code: 0, holiday: { holiday: true, name: '测试节' } })
   manager.fetchImpl = holidayFetch
   const skipped = await manager.runJob('start', { trigger: 'schedule' })
   assert.equal(skipped.status, 'skipped')
@@ -112,8 +113,8 @@ test('finish job records effort with expected hours, skips duplicate effort, the
   api.itemsByStatus['st-inprog'] = [api.workitemById.w4, api.workitemById.w5]
   const run = await manager.runJob('finish', { trigger: 'manual' })
   assert.equal(run.status, 'ok')
-  const w4 = run.items.find(item => item.workitemId === 'w4')
-  const w5 = run.items.find(item => item.workitemId === 'w5')
+  const w4 = run.items.find(item => item.workitemId === 'w4')!
+  const w5 = run.items.find(item => item.workitemId === 'w5')!
   assert.equal(w4.result, 'ok')
   assert.equal(w4.actualTime, 4)
   assert.equal(w5.result, 'ok')
@@ -133,11 +134,11 @@ test('finish job fails item with missing expected hours without writing effort o
   api.itemsByStatus['st-inprog'] = [api.workitemById.w6, api.workitemById.w7]
   const run = await manager.runJob('finish', { trigger: 'manual' })
   assert.equal(run.status, 'partial')
-  const w6 = run.items.find(item => item.workitemId === 'w6')
+  const w6 = run.items.find(item => item.workitemId === 'w6')!
   assert.equal(w6.result, 'failed')
   assert.match(w6.error, /预计工时/)
   assert.ok(!calls.some(c => c.startsWith('efforts:w6') || c.startsWith('effort:w6') || c.startsWith('update:w6')))
-  assert.equal(run.items.find(item => item.workitemId === 'w7').result, 'ok')
+  assert.equal(run.items.find(item => item.workitemId === 'w7')!.result, 'ok')
   assert.deepEqual(run.counts, { total: 2, ok: 1, failed: 1, verifyFailed: 0 })
 })
 
@@ -151,16 +152,16 @@ test('per-item failures and verification mismatches are recorded without stoppin
   api.itemsByStatus['100005'] = [api.workitemById.w8, api.workitemById.w9, api.workitemById.w10]
   const run = await manager.runJob('start', { trigger: 'manual' })
   assert.equal(run.status, 'partial')
-  assert.equal(run.items.find(i => i.workitemId === 'w8').result, 'failed')
-  assert.match(run.items.find(i => i.workitemId === 'w8').error, /update denied/)
-  assert.equal(run.items.find(i => i.workitemId === 'w9').result, 'verifyFailed')
-  assert.equal(run.items.find(i => i.workitemId === 'w10').result, 'ok')
+  assert.equal(run.items.find(i => i.workitemId === 'w8')!.result, 'failed')
+  assert.match(run.items.find(i => i.workitemId === 'w8')!.error, /update denied/)
+  assert.equal(run.items.find(i => i.workitemId === 'w9')!.result, 'verifyFailed')
+  assert.equal(run.items.find(i => i.workitemId === 'w10')!.result, 'ok')
   assert.deepEqual(run.counts, { total: 3, ok: 1, failed: 1, verifyFailed: 1 })
 })
 
 test('concurrent run is rejected and recoverInterrupted marks running records interrupted', async () => {
   const { api, manager, state } = setup()
-  let release
+  let release: any
   api.searchAllWorkitems = () => new Promise(resolve => { release = () => resolve([]) })
   const first = manager.runJob('start', { trigger: 'manual' })
   await assert.rejects(() => manager.runJob('start', { trigger: 'manual' }), /已有任务流转正在执行/)
@@ -236,11 +237,11 @@ test('nextRunAt returns null for disabled jobs and next occurrence for enabled',
 
 test('start arms interval, kick recovers interrupted runs and stop clears timer', async () => {
   const { manager, state } = setup({ now: '2026-12-22T11:00:00.000Z' })
-  const cleared = []
+  const cleared: any[] = []
   state.workitems.jobs.start.enabled = false
   state.workitems.jobs.finish.enabled = false
   state.workitems.runs = [{ id: 'r1', job: 'start', date: '2026-12-22', status: 'running', items: [], counts: {} }]
-  manager.setIntervalImpl = () => 42
+  manager.setIntervalImpl = () => 42 as unknown as TimerLike
   manager.clearIntervalImpl = id => cleared.push(id)
   manager.start()
   assert.equal(manager.timer, 42)
@@ -272,7 +273,7 @@ test('todayWorkitems lists all plan-start-today items across statuses and merges
   assert.equal(res.date, '2026-12-22')
   assert.equal(res.items.length, 4)
   assert.deepEqual(res.counts, { total: 4, todo: 1, inProgress: 2, done: 1, other: 0, abnormal: 1 })
-  const byId = Object.fromEntries(res.items.map(item => [item.workitemId, item]))
+  const byId: any = Object.fromEntries(res.items.map(item => [item.workitemId, item]))
   assert.equal(byId.w1.flow.label, '已转处理中')
   assert.equal(byId.w2.flow.label, '已完成 · 登记 4h')
   assert.equal(byId.w2.flow.tone, 'green')

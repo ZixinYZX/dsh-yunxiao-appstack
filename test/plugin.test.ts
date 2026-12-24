@@ -6,12 +6,12 @@ import path from 'node:path'
 import {
   createApi, buildReleasePlan, buildDeploymentSpec, findFailedBuildJobs,
   pipelineStatus, allJobs, isDeployTrigger, describeError, workflowEnvNames,
-} from '../lib/core.js'
-import { RunManager } from '../lib/manager.js'
-import { apply, inject, stateFile } from '../lib/index.js'
-import { TYPERT } from '../lib/typert.host.js'
+} from '../src/core.ts'
+import { RunManager } from '../src/manager.ts'
+import { apply, inject, stateFile } from '../src/index.ts'
+import { TYPERT } from '../src/typert.host.ts'
 
-const response = (status, body) => ({
+const response = (status: number, body: any): any => ({
   ok: status >= 200 && status < 300, status, statusText: String(status),
   text: async () => typeof body === 'string' ? body : JSON.stringify(body),
 })
@@ -47,8 +47,8 @@ test('release plan resolves dynamic environments by deployed ENV_NAME and workfl
 })
 
 test('API lists app environments with keyset pagination', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any, init: any) => {
     calls.push(`${init.method} ${url.pathname}${url.search}`)
     return calls.length === 1
       ? response(200, { data: [{ name: 'test', descriptiveName: 'test' }], nextToken: 'next' })
@@ -56,7 +56,7 @@ test('API lists app environments with keyset pagination', async () => {
   }
   const api = createApi({ organizationId: 'org', token: 'tok', fetchImpl, baseUrl: 'https://example.test' })
   const envs = await api.listEnvironments('my app')
-  assert.deepEqual(envs.map(env => env.name), ['test', 'prod'])
+  assert.deepEqual(envs.map((env: any) => env.name), ['test', 'prod'])
   assert.equal(calls.length, 2)
   assert.match(calls[0], /\/apps\/my%20app\/envs\?pagination=keyset&perPage=100&orderBy=id&sort=asc$/)
   assert.match(calls[1], /nextToken=next/)
@@ -101,8 +101,8 @@ test('pipeline helpers recognize deploy trigger and failed build jobs', () => {
 })
 
 test('API paginates apps, excludes empty query values, and redacts token in errors', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any, init: any) => {
     calls.push({ url: String(url), init })
     if (url.pathname.endsWith('/apps:search')) {
       return calls.length === 1
@@ -114,11 +114,11 @@ test('API paginates apps, excludes empty query values, and redacts token in erro
   }
   const api = createApi({ organizationId: 'org-with space', token: 'secret-token-123', fetchImpl, baseUrl: 'https://example.test' })
   const apps = await api.listApps({ tags: ['one', 'two'] })
-  assert.deepEqual(apps.map(app => app.name), ['app-a', 'app-b'])
+  assert.deepEqual(apps.map((app: any) => app.name), ['app-a', 'app-b'])
   assert.equal(calls.length, 2)
   assert.equal(calls[0].url, 'https://example.test/oapi/v1/appstack/organizations/org-with%20space/apps:search?pagination=keyset&orderBy=id&sort=asc&perPage=100&tags=one%2Ctwo')
   assert.equal(calls[0].init.headers['x-yunxiao-token'], 'secret-token-123')
-  await assert.rejects(() => api.listWorkflows('denied'), error => error.status === 403 && !error.message.includes('secret-token-123') && error.message.includes('***'))
+  await assert.rejects(() => api.listWorkflows('denied'), (error: any) => error.status === 403 && !error.message.includes('secret-token-123') && error.message.includes('***'))
 })
 
 test('API rejects missing configuration and surfaces auth failures', async () => {
@@ -132,8 +132,8 @@ test('API rejects missing configuration and surfaces auth failures', async () =>
 })
 
 test('execution routes stay app/workflow/stage scoped like the original client', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any, init: any) => {
     calls.push(`${init.method} ${url.pathname}${url.search}`)
     return response(200, { pipelineRun: { status: 'RUNNING', stages: [] } })
   }
@@ -150,26 +150,26 @@ test('execution routes stay app/workflow/stage scoped like the original client',
 })
 
 function setupManager() {
-  const state = { organizationId: 'org', apps: [], appsFetchedAt: 0, favorites: {}, runs: [] }
-  const api = { calls: [], async listWorkflows(appName) { this.calls.push(['workflows', appName]); return workflows }, async executeStage(appName) { this.calls.push(['execute', appName]); return { pipelineRunId: `run-${appName}` } } }
+  const state: any = { organizationId: 'org', apps: [], appsFetchedAt: 0, favorites: {}, runs: [] }
+  const api: any = { calls: [], async listWorkflows(appName: string) { this.calls.push(['workflows', appName]); return workflows }, async executeStage(appName: string) { this.calls.push(['execute', appName]); return { pipelineRunId: `run-${appName}` } } }
   const manager = new RunManager({ api, state, save: () => {} })
   return { api, state, manager }
 }
 
 test('batch launch deduplicates apps, keeps partial failure results and counts favorites', async () => {
   const { api, state, manager } = setupManager()
-  api.listWorkflows = async app => { if (app === 'bad-app') throw new Error('not found'); return workflows }
-  api.getPipelineRun = async id => ({ pipelineRun: { status: 'RUNNING', stages: [] }, id })
+  api.listWorkflows = async (app: string) => { if (app === 'bad-app') throw new Error('not found'); return workflows }
+  api.getPipelineRun = async (id: string) => ({ pipelineRun: { status: 'RUNNING', stages: [] }, id })
   const result = await manager.startWorkflows({ apps: ['good-app', 'bad-app', 'good-app', ' '], envName: '测试' })
   assert.equal(result.ok, true)
   assert.equal(result.started, 1)
   assert.equal(result.total, 2)
-  assert.equal(result.results.length, 2)
+  assert.equal(result.results!.length, 2)
   assert.equal(state.runs[0].appName, 'good-app')
   assert.equal(state.runs[0].pipelineRunId, 'run-good-app')
   assert.equal(state.favorites['good-app'].count, 1)
   assert.equal(state.favorites['bad-app'], undefined)
-  assert.deepEqual(api.calls.filter(call => call[0] === 'execute'), [['execute', 'good-app']])
+  assert.deepEqual(api.calls.filter((call: any) => call[0] === 'execute'), [['execute', 'good-app']])
 })
 
 test('failed execution is not recorded as started', async () => {
@@ -184,8 +184,8 @@ test('failed execution is not recorded as started', async () => {
 function deploySetup() {
   const { api, state, manager } = setupManager()
   const job = { id: 'd1', name: 'AppStack部署', status: 'RUNNING', result: '请点击上方链接创建部署单', params: JSON.stringify({ steps: [{ ENV_NAME: '测试' }] }) }
-  const pipeline = { status: 'RUNNING', stages: [{ stageInfo: { name: '部署', status: 'RUNNING', jobs: [job] } }] }
-  const run = { id: 'demo_run-1', appName: 'demo', workflowSn: 'wf-test', stageSn: 'stage-1', pipelineRunId: 'run-1', status: 'RUNNING', envName: '测试', jobs: [], logs: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', canceledPipeline: false }
+  const pipeline: any = { status: 'RUNNING', stages: [{ stageInfo: { name: '部署', status: 'RUNNING', jobs: [job] } }] }
+  const run: any = { id: 'demo_run-1', appName: 'demo', workflowSn: 'wf-test', stageSn: 'stage-1', pipelineRunId: 'run-1', status: 'RUNNING', envName: '测试', jobs: [], logs: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', canceledPipeline: false }
   state.runs.push(run)
   api.getPipelineRun = async () => pipeline
   api.getLatestOrchestration = async () => { api.created = (api.created || 0) + 1; return { revision: { sha: 'sha' }, placeholderList: [] } }
@@ -280,7 +280,7 @@ test('failed build log is collected once and cancel on finished run is a no-op',
   const buildJob = { id: 'b1', name: '编译', status: 'FAIL' }
   pipeline.status = 'FAIL'
   pipeline.stages = [{ stageInfo: { name: '构建', status: 'FAIL', jobs: [buildJob] } }]
-  api.getJobLog = async (target, jobId) => { api.logCalls = (api.logCalls || 0) + 1; assert.equal(target, run); return { content: 'x'.repeat(120005) } }
+  api.getJobLog = async (target: any, jobId: any) => { api.logCalls = (api.logCalls || 0) + 1; assert.equal(target, run); return { content: 'x'.repeat(120005) } }
   await manager.tick()
   assert.equal(api.logCalls, 1)
   assert.equal(run.logs[0].content.length, 120000)
@@ -294,7 +294,7 @@ test('failed build log is collected once and cancel on finished run is a no-op',
 test('auto-cancel failure is surfaced once and can still be retried manually', async () => {
   const { api, manager, run } = deploySetup()
   let calls = 0
-  api.cancelExecution = async target => { assert.equal(target, run); calls++; throw new Error('cancel timeout') }
+  api.cancelExecution = async (target: any) => { assert.equal(target, run); calls++; throw new Error('cancel timeout') }
   await manager.tick()
   api.orderState = 'SUCCESS'
   await manager.tick()
@@ -314,23 +314,23 @@ test('host registers AI tools and RPC service, stores token in credential store 
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = home
   try {
-    const secrets = new Map()
+    const secrets = new Map<string, any>()
     const credentials = {
-      async resolve(ref) { return secrets.has(ref) ? { value: secrets.get(ref) } : undefined },
-      async describe(ref) { return secrets.has(ref) ? { configured: true, masked: '****' + secrets.get(ref).slice(-4), writable: true } : { configured: false, writable: true } },
-      async set(ref, value) { secrets.set(ref, value) },
-      async unset(ref) { secrets.delete(ref) },
+      async resolve(ref: string) { return secrets.has(ref) ? { value: secrets.get(ref) } : undefined },
+      async describe(ref: string) { return secrets.has(ref) ? { configured: true, masked: '****' + secrets.get(ref).slice(-4), writable: true } : { configured: false, writable: true } },
+      async set(ref: string, value: string) { secrets.set(ref, value) },
+      async unset(ref: string) { secrets.delete(ref) },
     }
-    const registered = []
-    let provided
-    let dispose
+    const registered: any[] = []
+    let provided: any
+    let dispose: (() => void) | undefined
     const ctx = {
-      tools: { register: tool => registered.push(tool) },
-      get: key => key === 'credentials' ? credentials : undefined,
-      provide: (key, value) => { provided = { key, value } },
-      on: (event, fn) => { if (event === 'dispose') dispose = fn },
+      tools: { register: (tool: any) => registered.push(tool) },
+      get: (key: string) => key === 'credentials' ? credentials : undefined,
+      provide: (key: string, value: any) => { provided = { key, value } },
+      on: (event: string, fn: any) => { if (event === 'dispose') dispose = fn },
     }
-    apply(ctx)
+    apply(ctx as any)
     try {
       assert.deepEqual(inject, ['tools', 'credentials'])
       assert.deepEqual(registered.map(tool => tool.name), [
@@ -384,23 +384,23 @@ test('host exposes workitem service with isolated credential and guarded tools',
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = home
   try {
-    const secrets = new Map()
+    const secrets = new Map<string, any>()
     const credentials = {
-      async resolve(ref) { return secrets.has(ref) ? { value: secrets.get(ref) } : undefined },
-      async describe(ref) { return secrets.has(ref) ? { configured: true, masked: '****' + secrets.get(ref).slice(-4), writable: true } : { configured: false, writable: true } },
-      async set(ref, value) { secrets.set(ref, value) },
-      async unset(ref) { secrets.delete(ref) },
+      async resolve(ref: string) { return secrets.has(ref) ? { value: secrets.get(ref) } : undefined },
+      async describe(ref: string) { return secrets.has(ref) ? { configured: true, masked: '****' + secrets.get(ref).slice(-4), writable: true } : { configured: false, writable: true } },
+      async set(ref: string, value: string) { secrets.set(ref, value) },
+      async unset(ref: string) { secrets.delete(ref) },
     }
-    const registered = []
-    let provided
-    let dispose
+    const registered: any[] = []
+    let provided: any
+    let dispose: (() => void) | undefined
     const ctx = {
-      tools: { register: tool => registered.push(tool) },
-      get: key => key === 'credentials' ? credentials : undefined,
-      provide: (key, value) => { provided = { key, value } },
-      on: (event, fn) => { if (event === 'dispose') dispose = fn },
+      tools: { register: (tool: any) => registered.push(tool) },
+      get: (key: string) => key === 'credentials' ? credentials : undefined,
+      provide: (key: string, value: any) => { provided = { key, value } },
+      on: (event: string, fn: any) => { if (event === 'dispose') dispose = fn },
     }
-    apply(ctx)
+    apply(ctx as any)
     try {
       const svc = provided.value
       const initial = await svc.workitemSnapshot()
@@ -466,7 +466,7 @@ test('host exposes workitem service with isolated credential and guarded tools',
 })
 
 test('web client registers the same remote methods as typert', () => {
-  const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
+  const source = fs.readFileSync(new URL('../src/client.ts', import.meta.url), 'utf8')
   const match = source.match(/const METHODS = \[([^\]]+)\]/)
   assert.ok(match)
   const clientMethods = match[1].split(',').map(item => item.trim().replace(/^'|'$/g, '')).filter(Boolean)

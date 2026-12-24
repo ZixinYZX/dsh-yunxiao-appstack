@@ -1,19 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createProjexApi } from '../lib/workitems.js'
+import { createProjexApi } from '../src/workitems.ts'
 import {
   canonicalStatusKey, resolveStatusMapFromWorkflow, planStartDate, expectedHours,
   hasEffortToday, buildEffortPayload, getHolidayInfo, shanghaiParts,
-} from '../lib/workitems.js'
+} from '../src/workitems.ts'
 
-const response = (status, body) => ({
+const response = (status: number, body: any): any => ({
   ok: status >= 200 && status < 300, status, statusText: String(status),
   text: async () => typeof body === 'string' ? body : JSON.stringify(body),
 })
 
 test('projex api paginates projects until a short page', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any, init: any) => {
     const body = JSON.parse(init.body)
     calls.push({ url: String(url), init, body })
     return response(200, body.page === 1
@@ -31,8 +31,8 @@ test('projex api paginates projects until a short page', async () => {
 })
 
 test('workitem search paginates and builds assignedTo plus optional status conditions', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any, init: any) => {
     const body = JSON.parse(init.body)
     calls.push({ path: `${url.pathname}${url.search}`, body })
     return response(200, body.page === 1 ? Array.from({ length: 200 }, (_, i) => ({ id: `w${i}` })) : [{ id: 'w200' }])
@@ -57,8 +57,8 @@ test('workitem search paginates and builds assignedTo plus optional status condi
 })
 
 test('workitem write, effort, type and workflow endpoints use projex paths and bodies', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any, init: any) => {
     calls.push(`${init.method} ${url.pathname}${url.search} ${init.body ?? ''}`)
     if (url.pathname.endsWith('/workflows')) return response(200, { id: 'wf1', statuses: [] })
     if (url.pathname.endsWith('/workitemTypes')) return response(200, [{ id: 't1' }])
@@ -84,7 +84,7 @@ test('projex api rejects missing config and redacts token on errors', async () =
   await assert.rejects(() => createProjexApi({ token: 'x', fetchImpl: async () => response(200, []) }).listProjects(), /尚未配置工作项组织 ID/)
   await assert.rejects(() => createProjexApi({ organizationId: 'org', token: '', fetchImpl: async () => response(200, []) }).listProjects(), /尚未配置工作项访问令牌/)
   const api = createProjexApi({ organizationId: 'org', token: 'secret-token-123', fetchImpl: async () => response(401, { message: 'bad secret-token-123' }) })
-  await assert.rejects(() => api.listProjects(), error => error.status === 401 && !error.message.includes('secret-token-123') && error.message.includes('***') && /认证失败/.test(error.message))
+  await assert.rejects(() => api.listProjects(), (error: any) => error.status === 401 && !error.message.includes('secret-token-123') && error.message.includes('***') && /认证失败/.test(error.message))
 })
 
 test('shanghaiParts converts UTC instants to Asia/Shanghai date, time and minutes', () => {
@@ -146,8 +146,8 @@ test('buildEffortPayload builds today 09:00 to now payload in Shanghai time', ()
 })
 
 test('holiday helper falls back to second url, treats weekend as non-holiday and all failures as non-holiday', async () => {
-  const calls = []
-  const fetchImpl = async url => {
+  const calls: any[] = []
+  const fetchImpl = async (url: any) => {
     calls.push(String(url))
     if (String(url).includes('www.timor.cn/')) throw new Error('blocked')
     if (String(url).includes('2026-10-01')) return response(200, { code: 0, holiday: { holiday: true, name: '国庆节' } })

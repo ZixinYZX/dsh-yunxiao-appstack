@@ -12,7 +12,7 @@
 - Web 客户端贡献：声明 `dsh.client.platform = web`，导出 `./client`（`lib/client.js`）挂载侧边栏入口与主面板 `dsh-yunxiao-appstack-workbench`。
 - 宿主入口：`./` 导出 `lib/index.js`，声明 `inject = ['tools', 'credentials']`。
 - Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 16 个方法。
-- 运行要求：DSH `>=0.2.0-rc.2 <0.3.0`，Node `>=20`。`lib/` 为预构建产物，安装后无需额外构建。
+- 运行要求：DSH `>=0.2.0-rc.2 <0.3.0`，Node `^22.19.0 || >=24.0.0`（构建脚本直接以 Node 原生 TypeScript 运行，需 22.19+ 或 24+）。源码为 TypeScript（`src/`），`lib/` 由 `pnpm build` 预构建，安装后无需额外构建。
 - 运行载体：界面基于 DSH Web 客户端运行时，同时适用于 DSH 网页端与 DSH 桌面端；移动端页面未验证。
 
 ## 安装与卸载
@@ -178,25 +178,33 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 
 ## 验证
 
-- `npm test`：52 个 Node 内置测试，覆盖发布计划（含按部署环境 `ENV_NAME` 匹配流程与动态环境）、部署单参数、部署提示 / 构建失败识别、环境列表分页、分页与错误脱敏、接口作用域、批量启动部分失败、部署状态机幂等与取消、手动补建部署单（幂等与失败路径）、日志一次采集、宿主工具与凭据注册；以及任务流转的 Projex 接口、状态 / 字段 / 工时 / 节假日规则、调度与补跑规则、执行器幂等与失败隔离、今日任务合并 / 缓存 / 并发查询、宿主隔离凭据与工具确认、客户端与 Typert 方法同步。
+- `pnpm test`：53 个 Node 内置测试（构建后通过 tsx 运行 `test/*.test.ts`，含 TypeScript 门禁），覆盖发布计划（含按部署环境 `ENV_NAME` 匹配流程与动态环境）、部署单参数、部署提示 / 构建失败识别、环境列表分页、分页与错误脱敏、接口作用域、批量启动部分失败、部署状态机幂等与取消、手动补建部署单（幂等与失败路径）、日志一次采集、宿主工具与凭据注册；以及任务流转的 Projex 接口、状态 / 字段 / 工时 / 节假日规则、调度与补跑规则、执行器幂等与失败隔离、今日任务合并 / 缓存 / 并发查询、宿主隔离凭据与工具确认、客户端与 Typert 方法同步。
 - 已在隔离 DSH profile 验证：插件加载、侧边栏入口、原生页面渲染、无令牌时自动打开设置弹窗、经 DSH 凭据服务保存与掩码回显、保存后刷新、无效令牌返回 401 的界面错误与重试入口。
 - 已使用真实有效令牌完成外部写操作验收：发布、创建部署单、取消流水线。
 - 任务流转待使用目标组织的组织 ID / 用户 ID / 令牌完成界面验收：设置与掩码回显、状态 ID 动态解析、今日任务列表、到点自动执行、补跑与手动执行、运行记录。
 
 ## 文件结构
 
-- `lib/index.js`：DSH Cordis 插件入口，注册 AI 工具、`yunxiaoAppstack` 服务、Typert 远程声明、状态持久化与凭据接入。
-- `lib/core.js`：无 DSH 依赖的云效 OpenAPI 客户端与纯规则（发布计划、部署单规格、状态判断、错误描述）。
-- `lib/manager.js`：运行状态机、轮询、幂等部署单创建、一次性自动取消与失败日志采集。
-- `lib/workitems.js`：无 DSH 依赖的 Projex OpenAPI 客户端与任务流转纯规则（状态解析、字段/工时/节假日、时间与补跑、state 归一化）。
-- `lib/workitem-manager.js`：任务流转执行器、状态缓存解析、30 秒巡检调度与今日任务合并。
-- `lib/typert.host.js`：Typert manifest，声明宿主服务与平台方法。
-- `lib/client.js`：Web 客户端贡献，原生 React 工作台与交互（应用发布 / 任务流转）。
+- `src/index.ts`：DSH Cordis 插件入口，注册 AI 工具、`yunxiaoAppstack` 服务、Typert 远程声明、状态持久化与凭据接入。
+- `src/core.ts`：无 DSH 依赖的云效 OpenAPI 客户端与纯规则（发布计划、部署单规格、状态判断、错误描述）。
+- `src/manager.ts`：运行状态机、轮询、幂等部署单创建、一次性自动取消与失败日志采集。
+- `src/workitems.ts`：无 DSH 依赖的 Projex OpenAPI 客户端与任务流转纯规则（状态解析、字段/工时/节假日、时间与补跑、state 归一化）。
+- `src/workitem-manager.ts`：任务流转执行器、状态缓存解析、30 秒巡检调度与今日任务合并。
+- `src/typert.host.ts`：Typert manifest，声明宿主服务与平台方法。
+- `src/client.ts`：Web 客户端贡献，原生 React 工作台与交互（应用发布 / 任务流转）。
+- `src/types.ts`：宿主与客户端共用的数据结构类型。
+- `lib/`：构建产物（宿主 ESM 模块 + 浏览器端 `client.js`），由 `scripts/build.ts` 从 `src/` 生成；发布包只带 `lib/`。
+- `scripts/build.ts`：esbuild 构建脚本，宿主逐文件转译，客户端打包为 `window.__ModuleLoader__.load` 包装的浏览器包。
+- `scripts/check-build.ts`：构建后校验 7 个产物齐全、宿主关键导出与客户端 `__ModuleLoader__` 包装可被加载。
 - `cordis.patch.yml`：组合包 patch，安装时插入宿主插件行。
-- `test/plugin.test.js`、`test/workitems.test.js`、`test/workitem-schedule.test.js`、`test/workitem-manager.test.js`：无网络的回归测试。
+- `test/plugin.test.ts`、`test/workitems.test.ts`、`test/workitem-schedule.test.ts`、`test/workitem-manager.test.ts`：无网络的回归测试。
+- `test/typescript.test.ts`：TypeScript 门禁（禁止 `any` / `@ts-*` / JavaScript 源码，校验 tsconfig 严格项、Node 版本范围与构建前置 typecheck）。
 
 ## 开发与测试
 
 ```powershell
-npm test
+pnpm install
+pnpm typecheck   # tsc --noEmit
+pnpm build       # 类型检查 + 从 src 生成 lib + 校验 7 个构建产物
+pnpm test        # 构建后运行 test/*.test.ts
 ```
