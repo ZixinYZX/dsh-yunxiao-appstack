@@ -340,7 +340,13 @@ interface WorkitemSettingsModalProps {
       .yxa-wi-run-item-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .yxa-wi-run-item-err{color:var(--yxa-red);font-size:11px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .yxa-field select{width:100%;height:38px;padding:0 10px;border:1px solid var(--yxa-line);border-radius:9px;background:var(--yxa-soft);color:var(--yxa-ink);font-size:13px}
-      @media(max-width:960px){.yxa-grid{grid-template-columns:minmax(0,1fr)}.yxa-shell{padding:8px 16px 28px}.yxa-title{font-size:23px}}
+      .yxa-shell.is-release{display:flex;flex-direction:column;height:100%;min-height:0;padding-bottom:18px}
+      .yxa-shell.is-release .yxa-grid{flex:1 1 auto;min-height:360px;grid-template-rows:minmax(0,1fr);align-items:stretch}
+      .yxa-shell.is-release .yxa-card{display:flex;flex-direction:column;min-height:0}
+      .yxa-shell.is-release .yxa-apps{flex:1 1 auto;min-height:120px;max-height:none}
+      .yxa-shell.is-release .yxa-runs{flex:1 1 auto;min-height:120px;max-height:none}
+      .yxa-shell.is-release .yxa-empty{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center}
+      @media(max-width:960px){.yxa-grid{grid-template-columns:minmax(0,1fr)}.yxa-shell{padding:8px 16px 28px}.yxa-title{font-size:23px}.yxa-shell.is-release{display:block;height:auto}.yxa-shell.is-release .yxa-grid{display:grid;grid-template-rows:auto;min-height:0}.yxa-shell.is-release .yxa-card{display:block}.yxa-shell.is-release .yxa-apps{max-height:clamp(160px,calc(100vh - 430px),340px);min-height:120px}.yxa-shell.is-release .yxa-runs{max-height:clamp(180px,calc(100vh - 300px),520px);min-height:120px}}
       @media(max-width:620px){.yxa-stats{grid-template-columns:1fr}.yxa-stat{padding:11px 13px}.yxa-top{flex-direction:column}.yxa-top-actions{justify-content:flex-start}.yxa-welcome{align-items:flex-start;padding:20px 16px}.yxa-welcome-art{width:48px;height:48px;border-radius:14px}.yxa-status{max-width:100%}}
       @media(prefers-reduced-motion:reduce){.yxa-page *{animation:none!important;transition:none!important}}
 `
@@ -711,7 +717,7 @@ async function apply(ctx: ClientContext) {
     const configured = Boolean(status && status.hasToken)
 
     return h('div', { className: 'yxa-page' },
-      h('div', { className: 'yxa-shell' },
+      h('div', { className: view === 'release' ? 'yxa-shell is-release' : 'yxa-shell' },
         h('header', { className: 'yxa-top' },
           h('div', null,
             h('div', { className: 'yxa-eyebrow' }, h(Icon, { name: 'cloud', size: 15 }), 'YUNXIAO'),
