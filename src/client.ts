@@ -151,6 +151,7 @@ interface RunDetailProps {
 
 interface WorkitemsPanelProps {
   toast: (text: unknown, bad?: unknown) => void
+  onViewChange: (view: 'release' | 'workitems') => void
 }
 
 interface WorkitemSettingsModalProps {
@@ -314,7 +315,7 @@ interface WorkitemSettingsModalProps {
       .yxa-toast.bad{background:#7f1d1d}
       .yxa-skeleton{height:52px;border-radius:10px;background:linear-gradient(90deg,var(--yxa-soft),var(--yxa-hover),var(--yxa-soft));background-size:200% 100%;animation:yxa-shimmer 1.4s linear infinite;margin:6px 8px}
       @keyframes yxa-shimmer{to{background-position:-200% 0}}
-      .yxa-viewtabs{margin:0 0 18px}
+      .yxa-viewtabs{margin:0 0 18px;align-self:flex-start}
       .yxa-wi-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
       .yxa-wi-jobs{padding:4px 18px 10px;display:flex;flex-direction:column}
       .yxa-wi-job{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--yxa-line);flex-wrap:wrap}
@@ -535,6 +536,22 @@ async function apply(ctx: ClientContext) {
   }
   function Icon(props: IconProps) { const draw = Ic[props.name] || Ic.cloud; return h('span', { style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' } }, draw(props.size)) }
   function Tag(props: TagProps) { return h('span', { className: `yxa-tag ${props.tone || ''}` }, props.children) }
+  function ViewTabs(props: { view: 'release' | 'workitems'; onChange: (view: 'release' | 'workitems') => void }) {
+    return h('div', { className: 'yxa-viewtabs yxa-tabs', role: 'tablist', 'aria-label': '工作台视图' },
+      h('button', { type: 'button', role: 'tab', 'aria-selected': props.view === 'release', className: `yxa-tab ${props.view === 'release' ? 'active' : ''}`, onClick: () => props.onChange('release') }, '应用发布'),
+      h('button', { type: 'button', role: 'tab', 'aria-selected': props.view === 'workitems', className: `yxa-tab ${props.view === 'workitems' ? 'active' : ''}`, onClick: () => props.onChange('workitems') }, '任务流转')
+    )
+  }
+  function PageHeader(props: { title: string; sub: string; actions?: React.ReactNode }) {
+    return h('header', { className: 'yxa-top' },
+      h('div', null,
+        h('div', { className: 'yxa-eyebrow' }, h(Icon, { name: 'cloud', size: 15 }), 'YUNXIAO'),
+        h('h1', { className: 'yxa-title' }, props.title),
+        h('p', { className: 'yxa-sub' }, props.sub)
+      ),
+      props.actions ? h('div', { className: 'yxa-top-actions' }, props.actions) : null
+    )
+  }
 
   function Workbench() {
     const [status, setStatus] = useState<StatusInfo | null>(null)
@@ -718,26 +735,22 @@ async function apply(ctx: ClientContext) {
 
     return h('div', { className: 'yxa-page' },
       h('div', { className: view === 'release' && !detailId ? 'yxa-shell is-release' : 'yxa-shell' },
-        h('header', { className: 'yxa-top' },
-          h('div', null,
-            h('div', { className: 'yxa-eyebrow' }, h(Icon, { name: 'cloud', size: 15 }), 'YUNXIAO'),
-            h('h1', { className: 'yxa-title' }, view === 'release' ? '应用发布工作台' : '任务流转'),
-            h('p', { className: 'yxa-sub' }, view === 'release' ? '批量触发云效发布，自动跟进流水线、部署单与构建日志。' : '按计划时间自动流转当天工作项，查看今日任务与运行记录。')
-          ),
-          view === 'release' ? h('div', { className: 'yxa-top-actions' },
+        view === 'workitems'
+          ? h(WorkitemsPanel, { toast, onViewChange: setView })
+          : h(React.Fragment, null,
+        h(PageHeader, {
+          title: '应用发布工作台',
+          sub: '批量触发云效发布，自动跟进流水线、部署单与构建日志。',
+          actions: h(React.Fragment, null,
             h('div', { className: `yxa-status ${configured ? 'on' : ''}`, title: status && status.organizationId ? `组织 ${status.organizationId}` : '尚未配置' },
               h('i', null), h('span', null, configured ? `已配置令牌 · ${shortId((status && status.organizationId) || snap.organizationId, 6)}` : '等待配置凭证')),
-            h(IconButton, { title: '刷新应用列表', icon: h(Icon, { name: 'refresh', size: 16 }), spin: refreshing, onClick: refreshApps, disabled: !configured || refreshing }),
+            h('button', { type: 'button', className: 'yxa-btn', title: '刷新应用列表', disabled: !configured || refreshing, onClick: refreshApps },
+              h('span', { className: refreshing ? 'yxa-spin' : '', style: { display: 'flex' } }, h(Icon, { name: 'refresh', size: 15 })),
+              refreshing ? '刷新中…' : '刷新'),
             h('button', { type: 'button', className: 'yxa-btn', onClick: openSettings }, h(Icon, { name: 'settings', size: 15 }), '设置')
-          ) : null
-        ),
-        h('div', { className: 'yxa-viewtabs yxa-tabs', role: 'tablist', 'aria-label': '工作台视图' },
-          h('button', { type: 'button', role: 'tab', 'aria-selected': view === 'release', className: `yxa-tab ${view === 'release' ? 'active' : ''}`, onClick: () => setView('release') }, '应用发布'),
-          h('button', { type: 'button', role: 'tab', 'aria-selected': view === 'workitems', className: `yxa-tab ${view === 'workitems' ? 'active' : ''}`, onClick: () => setView('workitems') }, '任务流转')
-        ),
-        view === 'workitems'
-          ? h(WorkitemsPanel, { toast })
-          : h(React.Fragment, null,
+          )
+        }),
+        h(ViewTabs, { view, onChange: setView }),
         h('section', { className: 'yxa-stats' },
           h('div', { className: 'yxa-stat' }, h('div', { className: 'yxa-stat-ico' }, h(Icon, { name: 'apps', size: 18 })), h('div', null, h('b', null, String(apps.length)), h('small', null, '可见应用'))),
           h('div', { className: 'yxa-stat' }, h('div', { className: 'yxa-stat-ico' }, h(Icon, { name: 'selected', size: 18 })), h('div', null, h('b', null, String(selected.length)), h('small', null, '本次已选应用'))),
@@ -1081,17 +1094,10 @@ async function apply(ctx: ClientContext) {
       finally { if (mounted.current) setBusy('') }
     }
 
-    if (loading) return h('div', { className: 'yxa-wi' }, h('div', { className: 'yxa-empty' }, '正在读取任务流转配置…'))
-    if (!snap) {
-      return h('div', { className: 'yxa-wi' }, err
-        ? h('div', { className: 'yxa-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', { style: { flex: 1 } }, safeMessage(err)), h('button', { type: 'button', onClick: reload }, '重试'))
-        : h('div', { className: 'yxa-empty' }, '暂无数据'))
-    }
-
-    const token: WorkitemSnapshot['token'] = snap.token || { hasToken: false }
-    const configured = Boolean(snap.configured)
-    const jobs = snap.jobs || {}
-    const runs = Array.isArray(snap.runs) ? snap.runs : []
+    const token: WorkitemSnapshot['token'] = (snap && snap.token) || { hasToken: false }
+    const configured = Boolean(snap && snap.configured)
+    const jobs = (snap && snap.jobs) || {}
+    const runs = snap && Array.isArray(snap.runs) ? snap.runs : []
     const counts = (today && today.counts) || { total: 0, todo: 0, inProgress: 0, done: 0, other: 0, abnormal: 0 }
     const allItems = today && Array.isArray(today.items) ? today.items : []
     const items = allItems.filter(item => {
@@ -1101,7 +1107,7 @@ async function apply(ctx: ClientContext) {
     })
     const filters: Array<[string, string, number]> = [['all', '全部', counts.total], ['TODO', '待处理', counts.todo], ['IN_PROGRESS', '处理中', counts.inProgress], ['DONE', '已完成', counts.done], ['abnormal', '异常', counts.abnormal]]
 
-    const settingsModal = settingsOpen ? h(WorkitemSettingsModal, {
+    const settingsModal = settingsOpen && snap ? h(WorkitemSettingsModal, {
       snap,
       onClose: () => setSettingsOpen(false),
       onSaved: (next: WorkitemSnapshot) => { setSettingsOpen(false); applySnap(next); toast('任务流转设置已保存'); if (next.configured) loadToday(true) },
@@ -1117,14 +1123,29 @@ async function apply(ctx: ClientContext) {
       )
     ) : null
 
-    return h('div', { className: 'yxa-wi' },
+    const header = h(React.Fragment, null,
+      h(PageHeader, {
+        title: '任务流转',
+        sub: '按计划时间自动流转当天工作项，查看今日任务与运行记录。',
+        actions: snap ? h(React.Fragment, null,
+          h('div', { className: `yxa-status ${token.hasToken ? 'on' : ''}`, title: snap.organizationId ? `组织 ${snap.organizationId}` : '尚未配置' },
+            h('i', null), h('span', null, token.hasToken ? `已配置令牌 · ${token.masked || ''}` : '等待配置令牌')),
+          h('button', { type: 'button', className: 'yxa-btn', onClick: () => setSettingsOpen(true) }, h(Icon, { name: 'settings', size: 15 }), '设置')
+        ) : null
+      }),
+      h(ViewTabs, { view: 'workitems', onChange: props.onViewChange })
+    )
+
+    let body: React.ReactNode
+    if (loading) body = h('div', { className: 'yxa-empty' }, '正在读取任务流转配置…')
+    else if (!snap) body = err
+      ? h('div', { className: 'yxa-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', { style: { flex: 1 } }, safeMessage(err)), h('button', { type: 'button', onClick: reload }, '重试'))
+      : h('div', { className: 'yxa-empty' }, '暂无数据')
+    else body = h(React.Fragment, null,
       h('div', { className: 'yxa-wi-toolbar' },
-        h('div', { className: `yxa-status ${token.hasToken ? 'on' : ''}`, title: snap.organizationId ? `组织 ${snap.organizationId}` : '尚未配置' },
-          h('i', null), h('span', null, token.hasToken ? `已配置令牌 · ${token.masked || ''}` : '等待配置令牌')),
         snap.organizationId ? h('span', { className: 'yxa-muted', style: { fontSize: 12 } }, `组织 ${shortId(snap.organizationId, 6)}${snap.userId ? ` · 用户 ${shortId(snap.userId, 6)}` : ''}`) : null,
         h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 8 } },
-          h('button', { type: 'button', className: 'yxa-btn small', disabled: todayLoading || !configured, onClick: () => loadToday(true) }, h(Icon, { name: 'refresh', size: 13 }), todayLoading ? '刷新中…' : '刷新'),
-          h('button', { type: 'button', className: 'yxa-btn small', onClick: () => setSettingsOpen(true) }, h(Icon, { name: 'settings', size: 13 }), '设置')
+          h('button', { type: 'button', className: 'yxa-btn small', disabled: todayLoading || !configured, onClick: () => loadToday(true) }, h(Icon, { name: 'refresh', size: 13 }), todayLoading ? '刷新中…' : '刷新')
         )
       ),
       err ? h('div', { className: 'yxa-error', role: 'alert' }, h(Icon, { name: 'alert', size: 15 }), h('span', { style: { flex: 1, overflowWrap: 'anywhere' } }, safeMessage(err)), h('button', { type: 'button', onClick: () => { setErr(''); reload() } }, '重试')) : null,
@@ -1229,7 +1250,12 @@ async function apply(ctx: ClientContext) {
                         )
                       }))
                 )
-          ),
+          )
+    )
+
+    return h(React.Fragment, null,
+      header,
+      h('div', { className: 'yxa-wi' }, body),
       settingsModal,
       confirmModal
     )
