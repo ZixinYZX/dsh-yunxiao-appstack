@@ -1,0 +1,64 @@
+name: publish.yml
+
+# 推送 v* 标签或手动指定标签时：安装依赖、执行测试与打包，并创建带 .tgz 附件的 GitHub Release。
+# 发布说明可从 .github/release-notes/<tag>.md 读取，没有时使用自动生成的说明。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的版本标签，例如 v0.3.3'
+        required: true
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: 检出发布标签
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.30.1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test and build package
+        run: |
+          pnpm test
+          pnpm pack
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TGZ="dsh-yunxiao-appstack-${RELEASE_TAG#v}.tgz"
+          NOTES_FILE=".github/release-notes/${RELEASE_TAG}.md"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$TGZ" --clobber
+          elif [ -f "$NOTES_FILE" ]; then
+            gh release create "$RELEASE_TAG" "$TGZ" --title "$RELEASE_TAG" --notes-file "$NOTES_FILE"
+          else
+            gh release create "$RELEASE_TAG" "$TGZ" --title "$RELEASE_TAG" --generate-notes
+          fi
