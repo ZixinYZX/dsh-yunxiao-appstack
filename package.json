@@ -1,6 +1,6 @@
 {
   "name": "dsh-yunxiao-appstack",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "云效工作台：AppStack 发布（批量触发、跟踪流水线、自动创建部署单、拉取日志）+ 工作项自动流转（按计划时间改状态、登记工时、今日任务列表与运行记录）。",
   "type": "module",
   "main": "lib/index.js",
@@ -43,7 +43,7 @@
     "zod": "^4.4.3"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.4",
+    "@deepseek-ai/cordis": ">=4.0.4",
     "react": "^18.2.0"
   },
   "peerDependenciesMeta": {
@@ -55,7 +55,7 @@
     }
   },
   "engines": {
-    "dsh": ">=0.2.0-rc.2 <0.3.0",
+    "dsh": ">=0.2.0-rc.2",
     "node": "^22.19.0 || >=24.0.0"
   },
   "scripts": {

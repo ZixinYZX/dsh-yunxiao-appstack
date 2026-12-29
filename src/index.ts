@@ -47,6 +47,8 @@ export interface PluginContext {
   get(name: string): unknown
   provide(name: string, value: unknown): void
   on(event: string, listener: (...args: unknown[]) => void): void
+  /** 0.4.0 起 Cordis 的回收钩子走 effect；旧宿主仍可用 on('dispose')。 */
+  effect?(execute: () => () => void, label?: string): unknown
 }
 
 interface ErrorResult {
@@ -588,7 +590,10 @@ export function apply(ctx: PluginContext): void {
   ctx.provide(SERVICE, service)
   manager.start()
   workitemManager.start()
-  ctx.on('dispose', () => { manager.stop(); workitemManager.stop() })
+  const stop = () => { manager.stop(); workitemManager.stop() }
+  // Cordis 4.3（DSH 0.4.0）不再派发 dispose 事件，定时器回收改挂 effect；旧宿主退回 dispose。
+  if (typeof ctx.effect === 'function') ctx.effect(() => () => { stop() }, `${PACKAGE}: timers`)
+  else ctx.on('dispose', stop)
 }
 
 export { stateFile }

@@ -483,7 +483,7 @@ async function apply(ctx: ClientContext) {
   if (!slots || !remote || typeof remote.$mount !== 'function') return
   const unmount = await remote.$mount(CONTRIBUTION)
   ctx.effect(() => () => { try { unmount() } catch (err) { /* ignore */ } }, `${PACKAGE}: remote contribution`)
-  const api = ctx.get('remote.' + SERVICE) as RemoteApi | undefined
+  const api = (ctx.get('remote:' + SERVICE) ?? ctx.get('remote.' + SERVICE)) as RemoteApi | undefined
   if (!api) return
   const remoteApi: RemoteApi = api
   const style = document.createElement('style')

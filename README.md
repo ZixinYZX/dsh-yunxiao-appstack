@@ -12,7 +12,7 @@
 - Web 客户端贡献：声明 `dsh.client.platform = web`，导出 `./client`（`lib/client.js`）挂载侧边栏入口与主面板 `dsh-yunxiao-appstack-workbench`。
 - 宿主入口：`./` 导出 `lib/index.js`，声明 `inject = ['tools', 'credentials']`。
 - Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 16 个方法。
-- 运行要求：DSH `>=0.2.0-rc.2 <0.3.0`，Node `^22.19.0 || >=24.0.0`（构建脚本直接以 Node 原生 TypeScript 运行，需 22.19+ 或 24+）。源码为 TypeScript（`src/`），`lib/` 由 `pnpm build` 预构建，安装后无需额外构建。
+- 运行要求：DSH `>=0.2.0-rc.2`（不限制最高版本，已适配 `0.4.0-rc.1`），Node `^22.19.0 || >=24.0.0`（构建脚本直接以 Node 原生 TypeScript 运行，需 22.19+ 或 24+）。源码为 TypeScript（`src/`），`lib/` 由 `pnpm build` 预构建，安装后无需额外构建。
 - 运行载体：界面基于 DSH Web 客户端运行时，同时适用于 DSH 网页端与 DSH 桌面端；移动端页面未验证。
 
 ## 安装与卸载
@@ -34,7 +34,7 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 1. 打开 DSH 桌面端，点击侧边栏「插件」。
 2. 点击「添加插件」，在输入框中填写以下任一来源，然后点击「安装」：
    - GitHub 仓库地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack`
-   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.3.2/dsh-yunxiao-appstack-0.3.2.tgz`
+   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.3.3/dsh-yunxiao-appstack-0.3.3.tgz`
 3. 安装完成后点击「立即启用」；按界面提示刷新页面或重启桌面端。
 4. 侧边栏出现「云效发布」入口，打开后按下方「配置」填写组织 ID 与访问令牌即可使用。
 
