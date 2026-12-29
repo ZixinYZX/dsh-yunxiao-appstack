@@ -717,7 +717,7 @@ async function apply(ctx: ClientContext) {
     const configured = Boolean(status && status.hasToken)
 
     return h('div', { className: 'yxa-page' },
-      h('div', { className: view === 'release' ? 'yxa-shell is-release' : 'yxa-shell' },
+      h('div', { className: view === 'release' && !detailId ? 'yxa-shell is-release' : 'yxa-shell' },
         h('header', { className: 'yxa-top' },
           h('div', null,
             h('div', { className: 'yxa-eyebrow' }, h(Icon, { name: 'cloud', size: 15 }), 'YUNXIAO'),
