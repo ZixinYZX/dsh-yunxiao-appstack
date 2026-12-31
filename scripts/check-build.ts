@@ -79,7 +79,7 @@ assert(typeof indexModule.stateFile === 'function', 'index.js 缺少 stateFile')
 
 const typertModule = await importLib<TypertModule>('typert.host.js')
 assert(typertModule.TYPERT.package === PACKAGE, 'typert.host.js 的 package 不正确')
-assert(typertModule.TYPERT.invocations.length === 16, 'typert.host.js 应声明 16 个方法')
+assert(typertModule.TYPERT.invocations.length === 18, 'typert.host.js 应声明 18 个方法')
 
 const coreModule = await importLib<CoreModule>('core.js')
 for (const name of ['createApi', 'buildReleasePlan', 'buildDeploymentSpec', 'YunxiaoError'] as const) {

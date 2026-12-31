@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { AppWithFavorite, Run, RunJob, RunLog, TodayResult, WorkitemRun } from './types.js'
+import type { AiToolInfo, AiToolsSnapshot, AppWithFavorite, Run, RunJob, RunLog, TodayResult, WorkitemRun } from './types.js'
 
 type JsonRecord = Record<string, unknown>
 const isRecord = (value: unknown): value is JsonRecord => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -159,6 +159,11 @@ interface WorkitemSettingsModalProps {
   onClose: () => void
   onSaved: (next: WorkitemSnapshot) => void
   onResolved: (next: WorkitemSnapshot) => void
+  toast: (text: unknown, bad?: unknown) => void
+}
+
+interface AiToolsModalProps {
+  onClose: () => void
   toast: (text: unknown, bad?: unknown) => void
 }
 
@@ -328,6 +333,14 @@ interface WorkitemSettingsModalProps {
       .yxa-wi-switch input{width:16px;height:16px;accent-color:var(--yxa-accent);cursor:pointer}
       .yxa-wi-time{height:32px;padding:0 8px;border:1px solid var(--yxa-line);border-radius:8px;background:var(--yxa-soft);color:var(--yxa-ink);font-size:12px}
       .yxa-wi-subtabs{margin:16px 0 12px}
+      .yxa-ai-list{display:flex;flex-direction:column;border:1px solid var(--yxa-line);border-radius:10px;overflow:hidden}
+      .yxa-ai-tool{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-bottom:1px solid var(--yxa-line);font-size:12px}
+      .yxa-ai-tool:last-child{border-bottom:0}
+      .yxa-ai-tool-main{flex:1;min-width:0}
+      .yxa-ai-tool-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600}
+      .yxa-ai-tool-name code{font-family:var(--dsh-font-family-mono,ui-monospace,Consolas,monospace);font-size:11px;font-weight:500;color:var(--yxa-muted)}
+      .yxa-ai-tool-hint{font-size:11px;color:var(--yxa-muted);margin-top:2px}
+      .yxa-ai-tool .yxa-wi-switch{flex:none;margin-top:1px}
       .yxa-wi-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 18px 6px}
       .yxa-wi-chip{height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--yxa-line);background:var(--yxa-card);color:var(--yxa-muted);font-size:12px;font-weight:600}
       .yxa-wi-chip.active{background:color-mix(in srgb,var(--yxa-accent) 12%,transparent);border-color:color-mix(in srgb,var(--yxa-accent) 40%,transparent);color:var(--yxa-accent)}
@@ -447,7 +460,7 @@ function buildAskPrompt(run: Run): string {
   return lines.join('\n')
 }
 
-const METHODS = ['status', 'saveSettings', 'listApps', 'listEnvironments', 'getSnapshot', 'syncNow', 'execute', 'getJobLog', 'cancelRun', 'removeRun', 'retryDeployOrder', 'workitemSnapshot', 'saveWorkitemSettings', 'previewTodayWorkitems', 'runWorkitemJob', 'resolveWorkitemStatuses']
+const METHODS = ['status', 'saveSettings', 'listApps', 'listEnvironments', 'getSnapshot', 'syncNow', 'execute', 'getJobLog', 'cancelRun', 'removeRun', 'retryDeployOrder', 'workitemSnapshot', 'saveWorkitemSettings', 'previewTodayWorkitems', 'runWorkitemJob', 'resolveWorkitemStatuses', 'aiToolsSnapshot', 'saveAiToolSettings']
 const jsonObjectSchema = () => ({
   parse: (v: unknown): JsonRecord => { if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error('云效服务返回格式非法'); return v as JsonRecord },
   safeParse: (v: unknown) => { try { return { success: true, data: jsonObjectSchema().parse(v) } } catch (error) { return { success: false, error } } },
@@ -573,6 +586,7 @@ async function apply(ctx: ClientContext) {
     const [notice, setNotice] = useState<ToastNotice | null>(null)
     const [confirmDeploy, setConfirmDeploy] = useState(false)
     const [settingsOpen, setSettingsOpen] = useState(false)
+    const [aiToolsOpen, setAiToolsOpen] = useState(false)
     const [view, setView] = useState<'release' | 'workitems'>('release')
     const [detailId, setDetailId] = useState<string | null>(null)
     const [cancelTarget, setCancelTarget] = useState<ConfirmTarget | null>(null)
@@ -652,10 +666,10 @@ async function apply(ctx: ClientContext) {
     }, [detailId])
     useEffect(() => {
       if (!detailId) return
-      const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !cancelTarget && !retryTarget && !confirmDeploy && !settingsOpen) setDetailId(null) }
+      const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && !cancelTarget && !retryTarget && !confirmDeploy && !settingsOpen && !aiToolsOpen) setDetailId(null) }
       window.addEventListener('keydown', onKey)
       return () => window.removeEventListener('keydown', onKey)
-    }, [detailId, cancelTarget, retryTarget, confirmDeploy, settingsOpen])
+    }, [detailId, cancelTarget, retryTarget, confirmDeploy, settingsOpen, aiToolsOpen])
 
     const apps = snap.apps || []
     const favorites = snap.favorites || {}
@@ -747,6 +761,7 @@ async function apply(ctx: ClientContext) {
             h('button', { type: 'button', className: 'yxa-btn', title: '刷新应用列表', disabled: !configured || refreshing, onClick: refreshApps },
               h('span', { className: refreshing ? 'yxa-spin' : '', style: { display: 'flex' } }, h(Icon, { name: 'refresh', size: 15 })),
               refreshing ? '刷新中…' : '刷新'),
+            h('button', { type: 'button', className: 'yxa-btn', title: '控制向模型开放哪些 AI 工具', onClick: () => setAiToolsOpen(true) }, h(Icon, { name: 'spark', size: 15 }), 'AI 工具'),
             h('button', { type: 'button', className: 'yxa-btn', onClick: openSettings }, h(Icon, { name: 'settings', size: 15 }), '设置')
           )
         }),
@@ -895,6 +910,7 @@ async function apply(ctx: ClientContext) {
         )
       ) : null,
       settingsOpen ? h(SettingsModal, { status, initialOrg: (status && status.organizationId) || snap.organizationId, onClose: () => setSettingsOpen(false), onSaved: async (st: StatusInfo) => { setSettingsOpen(false); setStatus(st); setRefreshKey(k => k + 1); toast('设置已保存，正在拉取应用列表') } }) : null,
+      aiToolsOpen ? h(AiToolsModal, { onClose: () => setAiToolsOpen(false), toast }) : null,
       notice ? h('div', { className: `yxa-toast ${notice.bad ? 'bad' : ''}`, role: 'status' }, h(Icon, { name: notice.bad ? 'alert' : 'check', size: 15 }), h('span', null, notice.text), h('button', { type: 'button', className: 'yxa-link', style: { color: 'inherit', marginLeft: 6, opacity: .75 }, 'aria-label': '关闭提示', onClick: () => setNotice(null) }, h(Icon, { name: 'x', size: 14 }))) : null
     )
   }
@@ -1034,6 +1050,7 @@ async function apply(ctx: ClientContext) {
     const [todayLoading, setTodayLoading] = useState(false)
     const [err, setErr] = useState('')
     const [settingsOpen, setSettingsOpen] = useState(false)
+    const [aiToolsOpen, setAiToolsOpen] = useState(false)
     const [confirmRun, setConfirmRun] = useState<string | null>(null)
     const [busy, setBusy] = useState('')
     const mounted = useRef(true)
@@ -1130,6 +1147,7 @@ async function apply(ctx: ClientContext) {
         actions: snap ? h(React.Fragment, null,
           h('div', { className: `yxa-status ${token.hasToken ? 'on' : ''}`, title: snap.organizationId ? `组织 ${snap.organizationId}` : '尚未配置' },
             h('i', null), h('span', null, token.hasToken ? `已配置令牌 · ${token.masked || ''}` : '等待配置令牌')),
+          h('button', { type: 'button', className: 'yxa-btn', title: '控制向模型开放哪些 AI 工具', onClick: () => setAiToolsOpen(true) }, h(Icon, { name: 'spark', size: 15 }), 'AI 工具'),
           h('button', { type: 'button', className: 'yxa-btn', onClick: () => setSettingsOpen(true) }, h(Icon, { name: 'settings', size: 15 }), '设置')
         ) : null
       }),
@@ -1253,10 +1271,13 @@ async function apply(ctx: ClientContext) {
           )
     )
 
+    const aiToolsModal = aiToolsOpen ? h(AiToolsModal, { onClose: () => setAiToolsOpen(false), toast }) : null
+
     return h(React.Fragment, null,
       header,
       h('div', { className: 'yxa-wi' }, body),
       settingsModal,
+      aiToolsModal,
       confirmModal
     )
   }
@@ -1377,6 +1398,87 @@ async function apply(ctx: ClientContext) {
         h('div', { className: 'yxa-modal-foot' },
           h('button', { type: 'button', className: 'yxa-btn', disabled: busy, onClick: props.onClose }, '取消'),
           h('button', { type: 'button', className: 'yxa-btn primary', disabled: busy, onClick: save }, busy ? '保存中…' : '保存设置')
+        )
+      )
+    )
+  }
+
+  function AiToolsModal(props: AiToolsModalProps) {
+    const [snap, setSnap] = useState<AiToolsSnapshot | null>(null)
+    const [busy, setBusy] = useState('')
+    const [err, setErr] = useState('')
+    const mounted = useRef(true)
+    useEffect(() => () => { mounted.current = false }, [])
+    useEffect(() => {
+      let alive = true
+      ;(async () => {
+        try {
+          const next = await call<AiToolsSnapshot>('aiToolsSnapshot')
+          if (alive) setSnap(next)
+        } catch (error) { if (alive) setErr(asError(error)) }
+      })()
+      return () => { alive = false }
+    }, [])
+    const save = async (key: string, payload: JsonRecord, text: string) => {
+      if (busy) return
+      setBusy(key); setErr('')
+      try {
+        const next = await call<AiToolsSnapshot>('saveAiToolSettings', payload)
+        if (mounted.current) setSnap(next)
+        props.toast(text)
+      } catch (error) {
+        if (mounted.current) setErr(asError(error))
+        try { const current = await call<AiToolsSnapshot>('aiToolsSnapshot'); if (mounted.current) setSnap(current) } catch (e) { /* ignore */ }
+      } finally { if (mounted.current) setBusy('') }
+    }
+    const tools: AiToolInfo[] = snap && Array.isArray(snap.tools) ? snap.tools : []
+    const groups: string[] = []
+    for (const tool of tools) if (!groups.includes(tool.group)) groups.push(tool.group)
+    const masterEnabled = Boolean(snap && snap.enabled)
+    const activeCount = tools.filter(tool => tool.enabled).length
+    const toggleMaster = (next: boolean) => save('master', { enabled: next }, next ? '已开启全部 AI 工具' : '已停用全部 AI 工具')
+    const toggleTool = (tool: AiToolInfo, next: boolean) => save(tool.name, { tools: { [tool.name]: next } }, `${next ? '已开启' : '已停用'} ${tool.name}`)
+    return h('div', { className: 'yxa-overlay', role: 'dialog', 'aria-modal': true, 'aria-label': 'AI 工具开关', onMouseDown: ev => { if (ev.target === ev.currentTarget && !busy) props.onClose() } },
+      h('div', { className: 'yxa-modal', style: { width: 'min(620px, 100%)' } },
+        h('div', { className: 'yxa-modal-head' },
+          h('div', { style: { width: 34, height: 34, borderRadius: 10, background: 'var(--yxa-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' } }, h(Icon, { name: 'spark', size: 17 })),
+          h('div', { style: { flex: 1 } }, h('h3', null, 'AI 工具开关'), h('p', null, '控制向 DSH 模型注册的 yunxiao_* 工具，切换后立即生效。'))
+        ),
+        h('div', { className: 'yxa-modal-body' },
+          h('div', { className: 'yxa-banner', style: { margin: 0, alignItems: 'center' } },
+            h(Icon, { name: 'spark', size: 15 }),
+            h('div', { style: { flex: 1, minWidth: 0 } },
+              h('b', null, '全部 AI 工具'),
+              h('div', { className: 'yxa-muted', style: { marginTop: 2 } }, snap ? `当前启用 ${activeCount} / ${tools.length} 个；停用后模型不再看到该工具，也无法调用。` : '正在读取配置…')
+            ),
+            h('label', { className: 'yxa-wi-switch' },
+              h('input', { type: 'checkbox', role: 'switch', 'aria-checked': masterEnabled, 'aria-label': '全部 AI 工具开关', checked: masterEnabled, disabled: !snap || busy === 'master', onChange: ev => toggleMaster(ev.target.checked) }),
+              h('span', null, masterEnabled ? '已开启' : '已停用')
+            )
+          ),
+          snap && !masterEnabled ? h('div', { className: 'yxa-warn-box' }, h(Icon, { name: 'alert', size: 15 }), '总开关已关闭，单个工具开关暂不可调整；重新开启后恢复各工具原有设置。') : null,
+          groups.length ? groups.map(group => {
+            const list = tools.filter(tool => tool.group === group)
+            return h(React.Fragment, { key: group },
+              h('div', { className: 'yxa-section-title' }, group, h('span', { className: 'yxa-count' }, `${list.filter(tool => tool.enabled).length}/${list.length}`)),
+              h('div', { className: 'yxa-ai-list' }, list.map(tool =>
+                h('div', { key: tool.name, className: 'yxa-ai-tool' },
+                  h('div', { className: 'yxa-ai-tool-main' },
+                    h('div', { className: 'yxa-ai-tool-name' }, tool.label, h('code', null, tool.name), tool.risk ? h('span', { className: 'yxa-tag amber' }, '写操作') : null),
+                    h('div', { className: 'yxa-ai-tool-hint' }, tool.hint)
+                  ),
+                  h('label', { className: 'yxa-wi-switch' },
+                    h('input', { type: 'checkbox', role: 'switch', 'aria-checked': Boolean(tool.enabled), 'aria-label': `${tool.name} 开关`, checked: Boolean(tool.enabled), disabled: !snap || busy === tool.name || !masterEnabled, onChange: ev => toggleTool(tool, ev.target.checked) }),
+                    h('span', null, tool.enabled ? '已开启' : '已停用')
+                  )
+                )
+              ))
+            )
+          }) : (snap ? h('div', { className: 'yxa-empty', style: { padding: '24px 12px' } }, '暂无可配置的 AI 工具') : null),
+          err ? h('div', { className: 'yxa-error', role: 'alert', style: { margin: 0 } }, h(Icon, { name: 'alert', size: 15 }), h('span', { style: { flex: 1, overflowWrap: 'anywhere' } }, err)) : null
+        ),
+        h('div', { className: 'yxa-modal-foot' },
+          h('button', { type: 'button', className: 'yxa-btn primary', disabled: Boolean(busy), onClick: props.onClose }, '完成')
         )
       )
     )

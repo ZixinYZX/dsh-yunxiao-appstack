@@ -10,7 +10,7 @@ import {
 } from './workitems.js'
 import { WorkitemManager } from './workitem-manager.js'
 import type {
-  AppInfo, AppState, AppWithFavorite, FavoriteEntry, ReleaseState, Run, RunLog, StatusCache, WorkitemJobSettings, WorkitemState,
+  AiToolInfo, AiToolsSnapshot, AiToolsState, AppInfo, AppState, AppWithFavorite, FavoriteEntry, ReleaseState, Run, RunLog, StatusCache, WorkitemJobSettings, WorkitemState,
 } from './types.js'
 
 const PACKAGE = 'dsh-yunxiao-appstack'
@@ -19,6 +19,38 @@ const TOKEN_REF = 'YUNXIAO_ACCESS_TOKEN'
 const WORKITEM_TOKEN_REF = 'YUNXIAO_WORKITEM_ACCESS_TOKEN'
 const SERVICE = 'yunxiaoAppstack'
 const OUTPUT = { schema: { type: 'object', additionalProperties: true }, render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] }
+
+// Tool metadata: registration order, labels and groups shared by snapshots and the workbench UI.
+export const AI_TOOL_SPECS: ReadonlyArray<Omit<AiToolInfo, 'enabled'>> = [
+  { name: 'yunxiao_list_apps', label: '列出应用', group: '应用发布', risk: false, hint: '读取 AppStack 应用及常用次数，可按需回源刷新。' },
+  { name: 'yunxiao_get_runs', label: '读取运行记录', group: '应用发布', risk: false, hint: '查看发布运行、阶段任务、部署单与已保存日志。' },
+  { name: 'yunxiao_deploy', label: '触发发布', group: '应用发布', risk: true, hint: '触发一个或多个应用的发布流水线，需用户确认。' },
+  { name: 'yunxiao_create_deploy_order', label: '补建部署单', group: '应用发布', risk: true, hint: '对未自动建单的运行补建部署单并触发部署，需用户确认。' },
+  { name: 'yunxiao_get_job_logs', label: '读取任务日志', group: '应用发布', risk: false, hint: '读取一次发布中某个任务的日志。' },
+  { name: 'yunxiao_cancel_pipeline', label: '取消流水线', group: '应用发布', risk: true, hint: '取消未结束的发布流水线，需用户确认。' },
+  { name: 'yunxiao_list_envs', label: '列出环境', group: '应用发布', risk: false, hint: '列出所选应用共有的云效环境。' },
+  { name: 'yunxiao_workitems_status', label: '任务流转状态', group: '任务流转', risk: false, hint: '读取工作项自动流转配置、定时任务开关与最近运行结果。' },
+  { name: 'yunxiao_workitems_today', label: '今日工作项', group: '任务流转', risk: false, hint: '列出今天的工作项及今日流转结果。' },
+  { name: 'yunxiao_workitems_run', label: '执行工作项流转', group: '任务流转', risk: true, hint: '立即执行一次工作项流转并登记工时，需用户确认。' },
+]
+export const AI_TOOL_NAMES: ReadonlyArray<string> = AI_TOOL_SPECS.map(spec => spec.name)
+const TOOL_NAME_SET = new Set<string>(AI_TOOL_NAMES)
+
+export function defaultAiToolsState(): AiToolsState {
+  return { enabled: true, disabled: [] }
+}
+
+export function normalizeAiToolsState(raw: unknown): AiToolsState {
+  if (!isRecord(raw)) return defaultAiToolsState()
+  const enabled = typeof raw.enabled === 'boolean' ? raw.enabled : true
+  const rawDisabled = raw.disabled
+  const disabled = Array.isArray(rawDisabled) ? AI_TOOL_NAMES.filter(name => rawDisabled.includes(name)) : []
+  return { enabled, disabled }
+}
+
+export function aiToolEnabled(cfg: AiToolsState, name: string): boolean {
+  return cfg.enabled && !cfg.disabled.includes(name)
+}
 
 export const name = PACKAGE
 // Wait for both services before reading them: DSH may load plugins before credentials-local is up.
@@ -43,7 +75,7 @@ export interface ToolDefinition {
 }
 
 export interface PluginContext {
-  tools: { register(tool: ToolDefinition): void }
+  tools: { register(tool: ToolDefinition): (() => void) | void }
   get(name: string): unknown
   provide(name: string, value: unknown): void
   on(event: string, listener: (...args: unknown[]) => void): void
@@ -107,7 +139,7 @@ function storageDir() {
 }
 function stateFile() { return path.join(storageDir(), 'state.json') }
 function defaultState(): AppState {
-  return { version: 1, organizationId: '', apps: [], appsFetchedAt: 0, favorites: {}, runs: [], workitems: defaultWorkitemsState() }
+  return { version: 1, organizationId: '', apps: [], appsFetchedAt: 0, favorites: {}, runs: [], workitems: defaultWorkitemsState(), aiTools: defaultAiToolsState() }
 }
 function loadState(): AppState {
   try {
@@ -130,6 +162,7 @@ function loadState(): AppState {
       favorites,
       runs,
       workitems: normalizeWorkitemsState(parsed.workitems),
+      aiTools: normalizeAiToolsState(parsed.aiTools),
     }
   } catch {
     return defaultState()
@@ -455,7 +488,41 @@ export function apply(ctx: PluginContext): void {
     } catch (error) { return errorResult(error) }
   }
 
-  const service = { status, saveSettings, listApps, listEnvironments, getSnapshot, syncNow, execute, getJobLog, cancelRun, removeRun, retryDeployOrder, workitemSnapshot, saveWorkitemSettings, previewTodayWorkitems, runWorkitemJob, resolveWorkitemStatuses }
+  const toolEnabled = (name: string): boolean => aiToolEnabled(state.aiTools, name)
+  function aiToolsSnapshot(): AiToolsSnapshot {
+    const cfg = state.aiTools
+    return {
+      ok: true,
+      enabled: cfg.enabled,
+      tools: AI_TOOL_SPECS.map(spec => ({ ...spec, enabled: aiToolEnabled(cfg, spec.name) })),
+    }
+  }
+  async function saveAiToolSettings(args: Args = {}): Promise<AiToolsSnapshot | ErrorResult> {
+    try {
+      const next = normalizeAiToolsState(state.aiTools)
+      if (args.enabled !== undefined) {
+        if (typeof args.enabled !== 'boolean') throw new YunxiaoError('enabled 必须是布尔值')
+        next.enabled = args.enabled
+      }
+      if (args.tools !== undefined) {
+        if (!isRecord(args.tools)) throw new YunxiaoError('tools 必须是对象')
+        const disabled = new Set(next.disabled)
+        for (const [name, value] of Object.entries(args.tools)) {
+          if (!TOOL_NAME_SET.has(name)) continue
+          if (typeof value !== 'boolean') throw new YunxiaoError(`工具 ${name} 的开关必须是布尔值`)
+          if (value) disabled.delete(name)
+          else disabled.add(name)
+        }
+        next.disabled = AI_TOOL_NAMES.filter(name => disabled.has(name))
+      }
+      state.aiTools = next
+      persist(state)
+      syncAiTools()
+      return aiToolsSnapshot()
+    } catch (error) { return errorResult(error) }
+  }
+
+  const service = { status, saveSettings, listApps, listEnvironments, getSnapshot, syncNow, execute, getJobLog, cancelRun, removeRun, retryDeployOrder, workitemSnapshot, saveWorkitemSettings, previewTodayWorkitems, runWorkitemJob, resolveWorkitemStatuses, aiToolsSnapshot, saveAiToolSettings }
   const wrapTool = (fn: (args: Args, exec?: unknown) => Promise<unknown>) => async (args: Args, exec?: unknown): Promise<unknown> => {
     try { return await fn(args ?? {}, exec) } catch (error) { return errorResult(error) }
   }
@@ -581,7 +648,31 @@ export function apply(ctx: PluginContext): void {
       }),
     },
   ]
-  for (const tool of tools) ctx.tools.register(tool)
+  // Runtime guard: keeps disabled tools inert even when the host cannot unregister them.
+  for (const tool of tools) {
+    const run = tool.execute
+    tool.execute = async (args, exec) => {
+      if (!toolEnabled(tool.name)) return { ok: false, error: `AI 工具 ${tool.name} 已停用，请在云效工作台的「AI 工具」中开启` }
+      try { return await run(args ?? {}, exec) } catch (error) { return errorResult(error) }
+    }
+  }
+  const registered = new Map<string, (() => void) | null>()
+  function syncAiTools(): void {
+    for (const tool of tools) {
+      const want = toolEnabled(tool.name)
+      if (want && !registered.has(tool.name)) {
+        const dispose = ctx.tools.register(tool)
+        registered.set(tool.name, typeof dispose === 'function' ? dispose : null)
+      } else if (!want && registered.has(tool.name)) {
+        const dispose = registered.get(tool.name)
+        // Hosts that return no disposer keep the registration; the runtime guard blocks execution instead.
+        if (!dispose) continue
+        registered.delete(tool.name)
+        try { dispose() } catch { /* host already released the registration */ }
+      }
+    }
+  }
+  syncAiTools()
 
   Object.defineProperty(service, 'typertRemote', {
     configurable: false, enumerable: false, writable: false,

@@ -3,7 +3,7 @@
 云效工作台，以标准 DeepSeek Harness（DSH）组合包插件的形式提供：
 
 - **Web 工作台**：在 DSH 侧边栏「云效发布」中提供「应用发布 | 任务流转」两个页签。应用发布：勾选应用、选择环境与分支、确认发布，并跟踪流水线、部署单和构建日志；任务流转：按可配置时间自动流转当天工作项、查看今日任务列表与运行记录。
-- **AI 工具**：向模型注册 10 个 `yunxiao_*` 工具，复用同一套宿主服务做只读查询，并在用户明确确认后触发发布、补建部署单、取消流水线或执行工作项流转。
+- **AI 工具**：向模型注册 10 个 `yunxiao_*` 工具（可在工作台「AI 工具」中按总开关或单个工具手动开启 / 停用，默认全部开启，停用后立即从模型可见工具中移除），复用同一套宿主服务做只读查询，并在用户明确确认后触发发布、补建部署单、取消流水线或执行工作项流转。
 - **宿主服务**：注册 Cordis 服务 `ctx.yunxiaoAppstack`，附带 Typert manifest，供 Web 客户端通过远程方法调用。
 
 ## 插件形态与要求
@@ -11,7 +11,7 @@
 - 组合包：`package.json` 声明 `dsh.bundle.patch = ./cordis.patch.yml`，安装时向宿主插入 `dsh-yunxiao-appstack` 插件行。
 - Web 客户端贡献：声明 `dsh.client.platform = web`，导出 `./client`（`lib/client.js`）挂载侧边栏入口与主面板 `dsh-yunxiao-appstack-workbench`。
 - 宿主入口：`./` 导出 `lib/index.js`，声明 `inject = ['tools', 'credentials']`。
-- Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 16 个方法。
+- Typert：`./typert` 导出 `lib/typert.host.js`，声明 `yunxiaoAppstack` 服务的 18 个方法。
 - 运行要求：DSH `>=0.2.0-rc.2`（不限制最高版本，已适配 `0.4.0-rc.1`），Node `^22.19.0 || >=24.0.0`（构建脚本直接以 Node 原生 TypeScript 运行，需 22.19+ 或 24+）。源码为 TypeScript（`src/`），`lib/` 由 `pnpm build` 预构建，安装后无需额外构建。
 - 运行载体：界面基于 DSH Web 客户端运行时，同时适用于 DSH 网页端与 DSH 桌面端；移动端页面未验证。
 
@@ -34,7 +34,7 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 1. 打开 DSH 桌面端，点击侧边栏「插件」。
 2. 点击「添加插件」，在输入框中填写以下任一来源，然后点击「安装」：
    - GitHub 仓库地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack`
-   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.3.4/dsh-yunxiao-appstack-0.3.4.tgz`
+   - Release 安装包地址：`https://github.com/ZixinYZX/dsh-yunxiao-appstack/releases/download/v0.3.5/dsh-yunxiao-appstack-0.3.5.tgz`
 3. 安装完成后点击「立即启用」；按界面提示刷新页面或重启桌面端。
 4. 侧边栏出现「云效发布」入口，打开后按下方「配置」填写组织 ID 与访问令牌即可使用。
 
@@ -115,6 +115,14 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 
 所有工具返回结构化 JSON，错误以 `{ ok: false, error }` 返回，不向对话层抛出异常。
 
+### 开启与停用开关
+
+「应用发布」与「任务流转」页签右上角的「AI 工具」按钮打开开关面板，修改即时生效并写入状态文件：
+
+- **总开关**：一键停用或恢复全部 `yunxiao_*` 工具；重新开启时恢复各工具原有设置。
+- **单工具开关**：按「应用发布 / 任务流转」分组列出 10 个工具，写操作工具带「写操作」标记；总开关关闭时单工具开关锁定。
+- **生效方式**：停用的工具从 `ctx.tools` 注销，模型侧不再收到该工具声明也无法调用；宿主注册表未返回注销函数时，工具保留注册但执行入口会返回「已停用」错误。停用不影响工作台界面、定时任务流转与宿主 RPC 服务。
+
 | 工具 | 行为 |
 | --- | --- |
 | `yunxiao_list_apps` | 只读列出应用及常用次数；`refresh=true` 强制回源刷新应用缓存 |
@@ -148,6 +156,8 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 | `previewTodayWorkitems` | 实时拉取今日任务列表及今日流转结果 |
 | `runWorkitemJob` | 立即执行一次任务流转（`start` / `finish`，写操作） |
 | `resolveWorkitemStatuses` | 强制重新解析各项目工作流的 TODO / IN_PROGRESS / DONE 状态 ID |
+| `aiToolsSnapshot` | 读取 AI 工具总开关、各工具分组 / 标签 / 风险标记与当前是否生效 |
+| `saveAiToolSettings` | 保存总开关（`enabled`）或单个工具开关（`tools` 增量映射，未知工具名忽略），持久化并即时同步注册 |
 
 ## 数据与存储
 
@@ -157,6 +167,7 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 - `apps` / `appsFetchedAt`：应用列表缓存与刷新时间；缓存永不过期，仅在工作台刷新、`syncNow` 或 `yunxiao_list_apps(refresh=true)` 时回源替换。
 - `favorites`：各应用成功启动次数与最近时间。
 - `runs`：最近 50 条运行记录，含阶段任务、部署单状态、自动建单/取消尝试状态和已保存日志（单条日志最多 120000 字符）。
+- `aiTools`：AI 工具开关，`{ enabled, disabled }`；`enabled` 为总开关（默认 `true`），`disabled` 为被停用的工具名数组（默认空），两者都为默认时 10 个工具全部开启；老状态文件缺少该字段时按默认值补齐，后续新增工具默认开启。
 - `workitems`：任务流转独立配置与数据：
   - `organizationId` / `userId`：工作项所属组织与用户，独立于 AppStack 的 `organizationId`。
   - `jobs.start` / `jobs.finish`：各自的 `enabled`、`time`（`HH:mm`）、`lastRunDate`、`lastStatus`。
@@ -178,7 +189,7 @@ DSH 桌面端内置完整的 Web 客户端运行时与插件管理器，插件�
 
 ## 验证
 
-- `pnpm test`：53 个 Node 内置测试（构建后通过 tsx 运行 `test/*.test.ts`，含 TypeScript 门禁），覆盖发布计划（含按部署环境 `ENV_NAME` 匹配流程与动态环境）、部署单参数、部署提示 / 构建失败识别、环境列表分页、分页与错误脱敏、接口作用域、批量启动部分失败、部署状态机幂等与取消、手动补建部署单（幂等与失败路径）、日志一次采集、宿主工具与凭据注册；以及任务流转的 Projex 接口、状态 / 字段 / 工时 / 节假日规则、调度与补跑规则、执行器幂等与失败隔离、今日任务合并 / 缓存 / 并发查询、宿主隔离凭据与工具确认、客户端与 Typert 方法同步。
+- `pnpm test`：55 个 Node 内置测试（构建后通过 tsx 运行 `test/*.test.ts`，含 TypeScript 门禁），覆盖发布计划（含按部署环境 `ENV_NAME` 匹配流程与动态环境）、部署单参数、部署提示 / 构建失败识别、环境列表分页、分页与错误脱敏、接口作用域、批量启动部分失败、部署状态机幂等与取消、手动补建部署单（幂等与失败路径）、日志一次采集、宿主工具与凭据注册；以及任务流转的 Projex 接口、状态 / 字段 / 工时 / 节假日规则、调度与补跑规则、执行器幂等与失败隔离、今日任务合并 / 缓存 / 并发查询、宿主隔离凭据与工具确认、AI 工具开关（默认值、归一化、单工具 / 总开关、注销与重启恢复、无 disposer 宿主降级、持久化）、客户端与 Typert 方法同步。
 - 已在隔离 DSH profile 验证：插件加载、侧边栏入口、原生页面渲染、无令牌时自动打开设置弹窗、经 DSH 凭据服务保存与掩码回显、保存后刷新、无效令牌返回 401 的界面错误与重试入口。
 - 已使用真实有效令牌完成外部写操作验收：发布、创建部署单、取消流水线。
 - 任务流转待使用目标组织的组织 ID / 用户 ID / 令牌完成界面验收：设置与掩码回显、状态 ID 动态解析、今日任务列表、到点自动执行、补跑与手动执行、运行记录。

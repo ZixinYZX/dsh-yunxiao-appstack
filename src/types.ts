@@ -212,7 +212,28 @@ export interface TodayResult {
   errors: WorkitemRunFailedProject[]
 }
 
+export interface AiToolsState {
+  enabled: boolean
+  disabled: string[]
+}
+
+export interface AiToolInfo {
+  name: string
+  label: string
+  group: string
+  risk: boolean
+  hint: string
+  enabled: boolean
+}
+
+export interface AiToolsSnapshot {
+  ok: true
+  enabled: boolean
+  tools: AiToolInfo[]
+}
+
 export interface AppState extends ReleaseState {
   version: number
   workitems: WorkitemState
+  aiTools: AiToolsState
 }

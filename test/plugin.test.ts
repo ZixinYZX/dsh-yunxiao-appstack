@@ -8,7 +8,7 @@ import {
   pipelineStatus, allJobs, isDeployTrigger, describeError, workflowEnvNames,
 } from '../src/core.ts'
 import { RunManager } from '../src/manager.ts'
-import { apply, inject, stateFile } from '../src/index.ts'
+import { apply, inject, stateFile, normalizeAiToolsState, AI_TOOL_NAMES } from '../src/index.ts'
 import { TYPERT } from '../src/typert.host.ts'
 
 const response = (status: number, body: any): any => ({
@@ -371,7 +371,7 @@ test('host registers AI tools and RPC service, stores token in credential store 
       assert.equal(cleared.hasToken, false)
     } finally { dispose?.() }
     assert.equal(TYPERT.package, 'dsh-yunxiao-appstack')
-    assert.equal(TYPERT.invocations.length, 16)
+    assert.equal(TYPERT.invocations.length, 18)
     assert.ok(TYPERT.invocations.every(item => item.id === `yunxiaoAppstack/${item.method}`))
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
@@ -471,4 +471,117 @@ test('web client registers the same remote methods as typert', () => {
   assert.ok(match)
   const clientMethods = match[1].split(',').map(item => item.trim().replace(/^'|'$/g, '')).filter(Boolean)
   assert.deepEqual(clientMethods, TYPERT.invocations.map(item => item.method))
+})
+
+test('AI tool switches gate registration, runtime execution, persistence and normalization', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-yunxiao-ai-test-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    assert.deepEqual(normalizeAiToolsState(undefined), { enabled: true, disabled: [] })
+    assert.deepEqual(normalizeAiToolsState({ enabled: 'no', disabled: 'x' }), { enabled: true, disabled: [] })
+    assert.deepEqual(normalizeAiToolsState({ enabled: false, disabled: ['bogus', 'yunxiao_deploy', 'yunxiao_deploy', 'yunxiao_cancel_pipeline'] }), { enabled: false, disabled: ['yunxiao_deploy', 'yunxiao_cancel_pipeline'] })
+
+    const live = new Map<string, any>()
+    let provided: any
+    let dispose: (() => void) | undefined
+    const makeCtx = () => ({
+      tools: { register: (tool: any) => { live.set(tool.name, tool); return () => { live.delete(tool.name) } } },
+      get: () => undefined,
+      provide: (_key: string, value: any) => { provided = { value } },
+      on: (event: string, fn: any) => { if (event === 'dispose') dispose = fn },
+    })
+    apply(makeCtx() as any)
+    try {
+      const svc = provided.value
+      assert.deepEqual([...live.keys()], [...AI_TOOL_NAMES])
+      const initial = await svc.aiToolsSnapshot()
+      assert.equal(initial.ok, true)
+      assert.equal(initial.enabled, true)
+      assert.equal(initial.tools.length, 10)
+      assert.ok(initial.tools.every((tool: any) => tool.enabled === true && tool.label && tool.group && typeof tool.hint === 'string'))
+      assert.equal(initial.tools.find((tool: any) => tool.name === 'yunxiao_deploy').risk, true)
+      const deployTool = live.get('yunxiao_deploy')
+
+      const disabled = await svc.saveAiToolSettings({ tools: { yunxiao_deploy: false, unknown_tool: false } })
+      assert.equal(disabled.ok, true)
+      assert.equal(disabled.tools.find((tool: any) => tool.name === 'yunxiao_deploy').enabled, false)
+      assert.equal(disabled.tools.find((tool: any) => tool.name === 'yunxiao_list_apps').enabled, true)
+      assert.equal(live.has('yunxiao_deploy'), false)
+      assert.equal(live.size, 9)
+      const blocked = await deployTool.execute({}, {})
+      assert.equal(blocked.ok, false)
+      assert.match(blocked.error, /已停用/)
+      const persisted = JSON.parse(fs.readFileSync(stateFile(), 'utf8'))
+      assert.deepEqual(persisted.aiTools, { enabled: true, disabled: ['yunxiao_deploy'] })
+
+      const reenabled = await svc.saveAiToolSettings({ tools: { yunxiao_deploy: true } })
+      assert.equal(reenabled.tools.find((tool: any) => tool.name === 'yunxiao_deploy').enabled, true)
+      assert.equal(live.has('yunxiao_deploy'), true)
+      assert.equal(live.size, 10)
+
+      const allOff = await svc.saveAiToolSettings({ enabled: false })
+      assert.equal(allOff.ok, true)
+      assert.equal(allOff.enabled, false)
+      assert.ok(allOff.tools.every((tool: any) => tool.enabled === false))
+      assert.equal(live.size, 0)
+
+      const restored = await svc.saveAiToolSettings({ enabled: true })
+      assert.equal(restored.enabled, true)
+      assert.ok(restored.tools.every((tool: any) => tool.enabled === true))
+      assert.equal(live.size, 10)
+
+      const badEnabled = await svc.saveAiToolSettings({ enabled: 'yes' })
+      assert.equal(badEnabled.ok, false)
+      const badTools = await svc.saveAiToolSettings({ tools: ['yunxiao_deploy'] })
+      assert.equal(badTools.ok, false)
+      const badValue = await svc.saveAiToolSettings({ tools: { yunxiao_deploy: 'off' } })
+      assert.equal(badValue.ok, false)
+      assert.equal((await svc.aiToolsSnapshot()).tools.length, 10)
+
+      await svc.saveAiToolSettings({ tools: { yunxiao_deploy: false, yunxiao_cancel_pipeline: false } })
+      dispose?.()
+      live.clear()
+      apply(makeCtx() as any)
+      assert.deepEqual([...live.keys()], [...AI_TOOL_NAMES].filter(name => name !== 'yunxiao_deploy' && name !== 'yunxiao_cancel_pipeline'))
+      const reloaded = await provided.value.aiToolsSnapshot()
+      assert.equal(reloaded.tools.find((tool: any) => tool.name === 'yunxiao_deploy').enabled, false)
+      assert.equal(reloaded.tools.find((tool: any) => tool.name === 'yunxiao_list_apps').enabled, true)
+    } finally { dispose?.() }
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('AI tool switches degrade to runtime blocking when the host registry returns no disposer', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-yunxiao-ai-nodegrade-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const registered: any[] = []
+    let provided: any
+    let dispose: (() => void) | undefined
+    const ctx = {
+      tools: { register: (tool: any) => { registered.push(tool) } },
+      get: () => undefined,
+      provide: (_key: string, value: any) => { provided = { value } },
+      on: (event: string, fn: any) => { if (event === 'dispose') dispose = fn },
+    }
+    apply(ctx as any)
+    try {
+      const svc = provided.value
+      await svc.saveAiToolSettings({ tools: { yunxiao_deploy: false } })
+      assert.equal(registered.length, 10)
+      const deployTool = registered.find(tool => tool.name === 'yunxiao_deploy')
+      const blocked = await deployTool.execute({ apps: ['a'], envName: '测试', confirmed: true }, {})
+      assert.equal(blocked.ok, false)
+      assert.match(blocked.error, /已停用/)
+      await svc.saveAiToolSettings({ tools: { yunxiao_deploy: true } })
+      assert.equal(registered.length, 10)
+    } finally { dispose?.() }
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous
+    fs.rmSync(home, { recursive: true, force: true })
+  }
 })

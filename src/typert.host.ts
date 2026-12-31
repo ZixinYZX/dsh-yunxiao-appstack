@@ -4,7 +4,7 @@ const PACKAGE = 'dsh-yunxiao-appstack'
 const SERVICE = 'yunxiaoAppstack'
 const argsCodec = { mode: 'strict', typeSymbol: `${PACKAGE}#Args`, create: () => z.record(z.string(), z.unknown()) }
 const resultCodec = { mode: 'strict', typeSymbol: `${PACKAGE}#Result`, create: () => z.record(z.string(), z.unknown()) }
-const METHODS = ['status', 'saveSettings', 'listApps', 'listEnvironments', 'getSnapshot', 'syncNow', 'execute', 'getJobLog', 'cancelRun', 'removeRun', 'retryDeployOrder', 'workitemSnapshot', 'saveWorkitemSettings', 'previewTodayWorkitems', 'runWorkitemJob', 'resolveWorkitemStatuses']
+const METHODS = ['status', 'saveSettings', 'listApps', 'listEnvironments', 'getSnapshot', 'syncNow', 'execute', 'getJobLog', 'cancelRun', 'removeRun', 'retryDeployOrder', 'workitemSnapshot', 'saveWorkitemSettings', 'previewTodayWorkitems', 'runWorkitemJob', 'resolveWorkitemStatuses', 'aiToolsSnapshot', 'saveAiToolSettings']
 const SUMMARY: Record<string, string> = {
   status: '读取配置状态（令牌仅返回是否已配置与掩码）。',
   saveSettings: '保存组织 ID 与访问令牌；令牌写入 DSH 凭据存储。',
@@ -22,6 +22,8 @@ const SUMMARY: Record<string, string> = {
   previewTodayWorkitems: '实时列出今天的工作项及今日流转结果。',
   runWorkitemJob: '立即执行一次工作项流转任务（写操作）。',
   resolveWorkitemStatuses: '强制重新解析各项目工作流状态 ID。',
+  aiToolsSnapshot: '读取 AI 工具开关配置与各工具的实际启用状态。',
+  saveAiToolSettings: '保存 AI 工具总开关与单个工具的启用/停用开关，即时生效。',
 }
 const invocation = (method: string) => ({
   id: `${SERVICE}/${method}`, service: SERVICE, namespace: SERVICE, method,
